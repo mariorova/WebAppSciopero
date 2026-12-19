@@ -1,13 +1,17 @@
 import React, { useState } from 'react';
 import { X, Mail, Lock, User, AlertCircle } from 'lucide-react';
-
-const API_BASE_URL = 'http://localhost:8000';
+import { registerUser, loginUser, saveToken, oauthLoginUrl } from '../services/api';
 
 export default function AuthModal({
     isOpen,
     isAuthOpen,
+    setIsAuthOpen,
     onClose,
-    onLoginSuccess
+    onLoginSuccess,
+    isLoggedIn,
+    email: accountEmail,
+    handleLogout,
+    handleDeleteAccount
 }) {
     const [isRegistering, setIsRegistering] = useState(false);
     const [email, setEmail] = useState('');
@@ -19,6 +23,11 @@ export default function AuthModal({
     const showModal = isOpen !== undefined ? isOpen : isAuthOpen;
     if (!showModal) return null;
 
+    const closeModal = () => {
+        if (onClose) onClose();
+        else if (setIsAuthOpen) setIsAuthOpen(false);
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
@@ -26,49 +35,19 @@ export default function AuthModal({
 
         try {
             if (isRegistering) {
-                const regRes = await fetch(`${API_BASE_URL}/api/auth/register`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        email,
-                        password,
-                        full_name: name || email.split('@')[0],
-                        username: name || email.split('@')[0]
-                    })
-                });
-
-                if (!regRes.ok) {
-                    const errData = await regRes.json().catch(() => ({}));
-                    throw new Error(errData.detail || 'Errore durante la registrazione.');
-                }
+                // Il backend vuole JSON con username, email e password
+                await registerUser(email, password, name);
             }
 
-            // FastAPI OAuth2PasswordRequestForm richiede application/x-www-form-urlencoded con 'username' e 'password'
-            const formData = new URLSearchParams();
-            formData.append('username', email);
-            formData.append('password', password);
-
-            const loginRes = await fetch(`${API_BASE_URL}/api/auth/login`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: formData.toString()
-            });
-
-            if (!loginRes.ok) {
-                const errData = await loginRes.json().catch(() => ({}));
-                throw new Error(errData.detail || 'Credenziali non valide.');
-            }
-
-            const data = await loginRes.json();
+            // Il backend (/api/auth/login) accetta JSON { email, password }
+            const data = await loginUser(email, password);
             if (data.access_token) {
-                localStorage.setItem('token', data.access_token);
-            }
-            if (data.user) {
-                localStorage.setItem('user', JSON.stringify(data.user));
+                saveToken(data.access_token);
             }
 
-            if (onLoginSuccess) onLoginSuccess(data);
-            if (onClose) onClose();
+            if (onLoginSuccess) onLoginSuccess({ email, ...data });
+            closeModal();
+            setPassword('');
         } catch (err) {
             setError(err.message || 'Errore di connessione al server.');
         } finally {
@@ -77,13 +56,46 @@ export default function AuthModal({
     };
 
     const handleOAuthLogin = (provider) => {
-        window.location.href = `${API_BASE_URL}/api/auth/login/${provider}`;
+        // Le rotte del backend sono /api/auth/google/login e /api/auth/meta/login
+        window.location.href = oauthLoginUrl(provider);
     };
 
+    // Utente già collegato: la finestra diventa la gestione dell'account
+    if (isLoggedIn) {
+        return (
+            <div className="modal-overlay" onClick={closeModal}>
+                <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+                    <button className="modal-close" onClick={closeModal} aria-label="Chiudi">
+                        <X size={18} />
+                    </button>
+                    <h2 className="auth-modal-title">Il tuo account</h2>
+                    <p className="auth-modal-subtitle">{accountEmail}</p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        <button
+                            type="button"
+                            className="auth-submit-btn"
+                            onClick={() => { closeModal(); if (handleLogout) handleLogout(); }}
+                        >
+                            Esci
+                        </button>
+                        <button
+                            type="button"
+                            className="auth-switch-btn"
+                            style={{ color: '#ef4444' }}
+                            onClick={() => { if (handleDeleteAccount) handleDeleteAccount(); }}
+                        >
+                            Elimina account
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     return (
-        <div className="modal-overlay" onClick={onClose}>
+        <div className="modal-overlay" onClick={closeModal}>
             <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-                <button className="modal-close" onClick={onClose} aria-label="Chiudi">
+                <button className="modal-close" onClick={closeModal} aria-label="Chiudi">
                     <X size={18} />
                 </button>
 
@@ -126,7 +138,7 @@ export default function AuthModal({
                     <button
                         type="button"
                         className="social-btn social-btn-facebook"
-                        onClick={() => handleOAuthLogin('facebook')}
+                        onClick={() => handleOAuthLogin('meta')}
                     >
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z" />

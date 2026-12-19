@@ -7,9 +7,9 @@ from models.source import Source, Vote
 from models.user import User
 from schemas.strike_schema import SourceResponse
 from schemas.vote_schema import VoteCreate, VoteResponse
-from routers.strikes import get_current_user  # Riutilizziamo la protezione della rotta
+from security import get_current_user
 
-router = APIRouter(prefix="/api/fonti", tags=["Fonti e Voti"])
+router = APIRouter(tags=["Fonti e Voti"])  # il prefisso /api/fonti è impostato in main.py
 
 @router.get("", status_code=status.HTTP_200_OK)
 def get_sources(db: Session = Depends(get_db)):

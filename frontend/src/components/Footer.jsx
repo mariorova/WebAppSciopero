@@ -1,17 +1,19 @@
-export default function Footer() {
-    return (
-        <footer style={{
-            width: '100%',
-            padding: '24px 0',
-            textAlign: 'center',
-            fontSize: '13px',
-            opacity: 0.6,
-            marginTop: 'auto',
-            borderTop: '1px solid var(--border, #27272a)'
-        }}>
-            <p style={{ margin: 0 }}>
-                © {new Date().getFullYear()} <strong>ScioperiFacili</strong> — Tutti i diritti riservati.
-            </p>
-        </footer>
-    );
+export default function Footer({ updatedAt }) {
+  return (
+    <footer className="site-footer">
+      <p>
+        Dati ufficiali dall’
+        <a href="https://scioperi.mit.gov.it/scioperi" target="_blank" rel="noreferrer">
+          Osservatorio sui conflitti sindacali del Ministero dei Trasporti
+        </a>
+        , integrati con gli avvisi delle aziende di trasporto e le notizie dei giornali.
+        {updatedAt && ` Ultimo aggiornamento: ${new Date(updatedAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}.`}
+      </p>
+      <p>
+        Prima di partire controlla sempre le fasce garantite sul sito della tua azienda di trasporto. Confini regionali:{' '}
+        <a href="https://github.com/openpolis/geojson-italy" target="_blank" rel="noreferrer">openpolis</a> (CC BY 4.0).
+      </p>
+      <p>© {new Date().getFullYear()} ScioperiFacili</p>
+    </footer>
+  );
 }

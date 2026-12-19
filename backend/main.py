@@ -10,6 +10,7 @@ load_dotenv()
 
 # Importa database e modelli per assicurarsi che le tabelle vengano create
 from database import engine, Base
+from security import SECRET_KEY
 from models import user, strike, source, spider_log
 
 # Importa i router del progetto
@@ -21,6 +22,29 @@ from middleware.rate_limiter import check_rate_limit
 
 # Crea le tabelle nel database all'avvio se non esistono già
 Base.metadata.create_all(bind=engine)
+
+def _add_missing_columns():
+    """
+    Mini-migrazione: create_all() non modifica le tabelle già esistenti, quindi aggiungiamo
+    a mano le colonne nuove del modello che mancano nel database (es. fingerprint, region...).
+    """
+    from sqlalchemy import inspect, text
+    inspector = inspect(engine)
+    for table in Base.metadata.sorted_tables:
+        if not inspector.has_table(table.name):
+            continue
+        existing = {c["name"] for c in inspector.get_columns(table.name)}
+        for column in table.columns:
+            if column.name in existing:
+                continue
+            col_type = column.type.compile(dialect=engine.dialect)
+            with engine.begin() as conn:
+                conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {column.name} {col_type}'))
+                if column.index:
+                    conn.execute(text(f'CREATE INDEX IF NOT EXISTS ix_{table.name}_{column.name} ON {table.name} ({column.name})'))
+            print(f"[MIGRAZIONE] Aggiunta colonna {table.name}.{column.name}")
+
+_add_missing_columns()
 
 # Definizione del ciclo di vita per avviare lo spider in background all'avvio dell'app e fermarlo alla chiusura
 @asynccontextmanager
@@ -51,13 +75,13 @@ async def rate_limit_middleware(request: Request, call_next):
 # SessionMiddleware richiesto da Authlib per il flusso OAuth
 app.add_middleware(
     SessionMiddleware, 
-    secret_key=os.getenv("SECRET_KEY", "chiave_segreta_super_sicura_da_cambiare")
+    secret_key=SECRET_KEY
 )
 
 # Configurazione CORS esplicita per il frontend sulla porta 5173
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(","),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -66,7 +90,7 @@ app.add_middleware(
 # Inclusione dei router con i rispettivi prefissi
 app.include_router(auth.router, prefix="/api/auth", tags=["Autenticazione"])
 app.include_router(strikes.router, prefix="/api/scioperi", tags=["Scioperi"])
-app.include_router(sources.router, prefix="/api/sources", tags=["Fonti"])
+app.include_router(sources.router, prefix="/api/fonti", tags=["Fonti"])
 app.include_router(logs.router, prefix="", tags=["Monitoraggio Log"])
 
 @app.get("/")

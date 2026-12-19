@@ -1,60 +1,78 @@
-import { Train, MessageSquare, Sun, Moon, User } from 'lucide-react';
+import { Sun, Moon, User } from 'lucide-react';
 import NotificationDropdown from './NotificationDropdown';
 
-export default function Navbar({ activeTab, setActiveTab, isDarkMode, setIsDarkMode, setIsAuthOpen, isLoggedIn, email, strikes, selectedSectors, selectedCities }) {
-    const accentColor = isDarkMode ? '#dc2626' : '#2563eb';
-    const username = email ? email.split('@')[0] : 'Utente';
+const TABS = [
+  { id: 'home', label: 'Tabellone' },
+  { id: 'scioperi', label: 'Tutti gli scioperi' },
+  { id: 'mappa', label: 'Mappa' },
+  { id: 'guide', label: 'Guida' },
+  { id: 'supporto', label: 'Supporto' },
+];
 
-    return (
-        <header className="navbar">
-            <div className="navbar-brand" onClick={() => setActiveTab('home')}>
-                <Train size={32} color={accentColor} />
-                <h1 className="navbar-title">ScioperiFacili</h1>
-            </div>
+/** Marchio: le iniziali su due palette, come il numero di binario. */
+function Wordmark() {
+  return (
+    <span className="wordmark">
+      <span className="wordmark-flaps" aria-hidden="true">
+        <span className="flap">S</span>
+        <span className="flap flap--accent">F</span>
+      </span>
+      <span className="wordmark-text">Scioperi<b>Facili</b></span>
+    </span>
+  );
+}
 
-            <nav className="nav-links">
-                <span className={`nav-link ${activeTab === 'home' ? 'active' : ''}`} onClick={() => setActiveTab('home')}>Home</span>
-                <span className={`nav-link ${activeTab === 'scioperi' ? 'active' : ''}`} onClick={() => setActiveTab('scioperi')}>Scioperi</span>
-                <span className={`nav-link ${activeTab === 'mappa' ? 'active' : ''}`} onClick={() => setActiveTab('mappa')}>Mappa</span>
-                <span className={`nav-link ${activeTab === 'settori' ? 'active' : ''}`} onClick={() => setActiveTab('settori')}>Settori</span>
-                <span className={`nav-link ${activeTab === 'guide' ? 'active' : ''}`} onClick={() => setActiveTab('guide')}>Guide</span>
-                <span className={`nav-link ${activeTab === 'supporto' ? 'active' : ''}`} onClick={() => setActiveTab('supporto')}>Supporto</span>
-            </nav>
+export default function Navbar({
+  activeTab, setActiveTab, isDarkMode, setIsDarkMode, setIsAuthOpen,
+  isLoggedIn, email, strikes, selectedSectors, selectedCities,
+}) {
+  const username = email ? email.split('@')[0] : '';
 
-            <div className="navbar-actions">
-                {isLoggedIn && (
-                    <NotificationDropdown
-                        strikes={strikes}
-                        selectedSectors={selectedSectors}
-                        selectedCities={selectedCities}
-                    />
-                )}
+  return (
+    <header className="topbar">
+      <div className="topbar-inner">
+        <button type="button" className="brand" onClick={() => setActiveTab('home')} aria-label="ScioperiFacili, torna al tabellone">
+          <Wordmark />
+        </button>
 
-                <a href="https://discord.com" target="_blank" rel="noreferrer" className="icon-btn" title="Discord">
-                    <MessageSquare size={18} />
-                </a>
+        <nav className="tabs" aria-label="Sezioni">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`tab ${activeTab === t.id ? 'tab--on' : ''}`}
+              aria-current={activeTab === t.id ? 'page' : undefined}
+              onClick={() => setActiveTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
 
-                <button onClick={() => setIsDarkMode(!isDarkMode)} className="icon-btn" title="Cambia tema">
-                    {isDarkMode ? <Sun size={18} color="#eab308" /> : <Moon size={18} color="#2563eb" />}
-                </button>
-
-                <div className="divider"></div>
-
-                {isLoggedIn ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <span style={{ fontSize: '13px', fontWeight: '600' }}>
-                            Benvenuto, <span style={{ color: accentColor }}>{username}</span>
-                        </span>
-                        <button onClick={() => setIsAuthOpen(true)} className="icon-btn" title="Gestisci Account">
-                            <User size={18} />
-                        </button>
-                    </div>
-                ) : (
-                    <button onClick={() => setIsAuthOpen(true)} className="login-btn">
-                        <User size={15} /> Accedi
-                    </button>
-                )}
-            </div>
-        </header>
-    );
+        <div className="topbar-actions">
+          {isLoggedIn && (
+            <NotificationDropdown strikes={strikes} selectedSectors={selectedSectors} selectedCities={selectedCities} />
+          )}
+          <button
+            type="button"
+            onClick={() => setIsDarkMode(!isDarkMode)}
+            className="icon-btn"
+            aria-label={isDarkMode ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
+          >
+            {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+          {isLoggedIn ? (
+            <button type="button" onClick={() => setIsAuthOpen(true)} className="account-btn" title="Gestisci account">
+              <User size={16} aria-hidden="true" />
+              <span>{username}</span>
+            </button>
+          ) : (
+            <button type="button" onClick={() => setIsAuthOpen(true)} className="btn btn--small">
+              Accedi
+            </button>
+          )}
+        </div>
+      </div>
+    </header>
+  );
 }

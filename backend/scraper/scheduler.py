@@ -11,10 +11,11 @@ async def run_spider_safely():
     """
     Esegue lo spider verificando che non ce ne sia un altro già in esecuzione.
     Se è già attivo un processo di scraping, la richiesta viene ignorata in sicurezza.
+    Restituisce "success", "failed" oppure "busy".
     """
     if _scraping_lock.locked():
         print("[SCHEDULER] ATTENZIONE: C'è già uno scraping in corso. Richiesta ignorata per evitare sovrapposizioni.")
-        return False
+        return "busy"
 
     async with _scraping_lock:
         try:
@@ -23,10 +24,10 @@ async def run_spider_safely():
             await run_spider()
             ora_fine = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
             print(f"[{ora_fine}] --- SPIDER COMPLETATO CON SUCCESSO ---")
-            return True
+            return "success"
         except Exception as e:
             print(f"[ERRORE SCHEDULER] Errore durante l'esecuzione dello spider: {e}")
-            return False
+            return "failed"
 
 async def _periodic_spider_loop():
     """

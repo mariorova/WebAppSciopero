@@ -1,108 +1,146 @@
-import { useState, useEffect } from 'react';
-import { getStrikes } from './services/api';
+import { useState, useEffect, useCallback } from 'react';
+import '@fontsource/barlow/400.css';
+import '@fontsource/barlow/500.css';
+import '@fontsource/barlow/600.css';
+import '@fontsource/barlow-condensed/500.css';
+import '@fontsource/barlow-condensed/600.css';
+import '@fontsource/barlow-condensed/700.css';
+
+import { getStrikes, getMe, saveToken, clearSession, deleteMe } from './services/api';
 import Navbar from './components/Navbar';
-import HomeMap from './components/HomeMap';
-import StrikesList from './components/StrikesList';
-import RegionsGrid from './components/RegionsGrid';
-import SectorsPage from './components/SectorsPage';
+import HomePage from './components/HomePage';
+import StrikesPage from './components/StrikesPage';
+import MapPage from './components/MapPage';
 import SupportPage from './components/SupportPage';
 import SupportGuidePage from './components/SupportGuidePage';
+import StrikeDetailModal from './components/StrikeDetailModal';
 import AuthModal from './components/AuthModal';
 import Footer from './components/Footer';
-import { Lock } from 'lucide-react';
 import './index.css';
+
+const THEME_KEY = 'scioperifacili_theme';
+
+function initialDarkMode() {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved) return saved === 'dark';
+  } catch {
+    // localStorage non disponibile: si usa il tema del sistema
+  }
+  return !window.matchMedia || window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
 
 function App() {
   const [strikes, setStrikes] = useState([]);
+  const [updatedAt, setUpdatedAt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const [activeTab, setActiveTab] = useState('home');
+  const [mapRegion, setMapRegion] = useState(null);
+  const [selectedStrike, setSelectedStrike] = useState(null);
 
-  // Rileva prioritariamente il tema del sistema operativo del dispositivo (dark/light)
-  const [isDarkMode, setIsDarkMode] = useState(() => {
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  });
-
+  const [isDarkMode, setIsDarkMode] = useState(initialDarkMode);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-
-  const [filterCity, setFilterCity] = useState('');
-  const [filterSector, setFilterSector] = useState('');
-  const [filterDate, setFilterDate] = useState('');
-
-  const [selectedSectors, setSelectedSectors] = useState(['TPL', 'Ferroviario']);
-  const [selectedCities, setSelectedCities] = useState(['Milano', 'Roma']);
-
+  const [email, setEmail] = useState('');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isLoginMode, setIsLoginMode] = useState(true);
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  // Sincronizza il tema salvato nel localStorage quando l'utente lo cambia manualmente via UI
+  // Preferenze per le notifiche (campanella)
+  const [selectedSectors] = useState(['TPL', 'Ferroviario']);
+  const [selectedCities] = useState(['Milano', 'Roma']);
+
   useEffect(() => {
-    localStorage.setItem('scioperifacili_theme', isDarkMode ? 'dark' : 'light');
+    try {
+      localStorage.setItem(THEME_KEY, isDarkMode ? 'dark' : 'light');
+    } catch {
+      // ignorato
+    }
+    document.documentElement.dataset.theme = isDarkMode ? 'dark' : 'light';
   }, [isDarkMode]);
 
-  // Cattura il token di ritorno da OAuth nell'URL
+  // Login social (token nel frammento #token=...) e ripristino della sessione
   useEffect(() => {
-    const queryParams = new URLSearchParams(window.location.search);
-    const token = queryParams.get('token');
-    const userEmail = queryParams.get('email');
-
-    if (token && userEmail) {
-      setIsLoggedIn(true);
-      setEmail(userEmail);
-      window.history.replaceState({}, document.title, window.location.pathname);
-      alert(`Accesso social effettuato con successo per: ${userEmail}`);
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const oauthToken = hashParams.get('token');
+    if (oauthToken) {
+      saveToken(oauthToken);
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
     }
+    getMe()
+      .then((user) => {
+        if (user) {
+          setIsLoggedIn(true);
+          setEmail(user.email);
+        }
+      })
+      .catch((err) => console.error('Impossibile verificare la sessione:', err));
   }, []);
 
-  useEffect(() => {
+  const loadStrikes = useCallback(() => {
     getStrikes()
-      .then((data) => {
-        setStrikes(Array.isArray(data) ? data : []);
-        setLoading(false);
+      .then(({ results, updatedAt: at }) => {
+        setStrikes(results);
+        setUpdatedAt(at);
+        setError(null);
       })
       .catch((err) => {
-        console.error("Errore nel recupero degli scioperi:", err);
-        setError("Impossibile connettersi al server backend.");
-        setLoading(false);
-      });
+        console.error('Errore nel recupero degli scioperi:', err);
+        setError('Il server dei dati non risponde.');
+      })
+      .finally(() => setLoading(false));
   }, []);
 
+  // Primo caricamento e aggiornamento ogni 5 minuti
+  useEffect(() => {
+    loadStrikes();
+    const t = setInterval(loadStrikes, 5 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [loadStrikes]);
+
+  const goTo = (tab, region = null) => {
+    setMapRegion(region);
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleLoginSuccess = (data) => {
+    setIsLoggedIn(true);
+    if (data && data.email) setEmail(data.email);
+  };
+
   const handleLogout = () => {
+    clearSession();
     setIsLoggedIn(false);
     setEmail('');
     setPassword('');
-    setActiveTab('home');
-    alert("Logout effettuato con successo.");
   };
 
-  const handleDeleteAccount = () => {
-    if (window.confirm("Sei sicuro di voler eliminare definitivamente il tuo account? Questa azione è irreversibile.")) {
+  const handleDeleteAccount = async () => {
+    if (!window.confirm('Vuoi eliminare il tuo account? Verranno cancellati anche i tuoi voti. Non si può annullare.')) {
+      return;
+    }
+    try {
+      await deleteMe();
       setIsLoggedIn(false);
       setEmail('');
       setPassword('');
-      setActiveTab('home');
-      alert("Il tuo account è stato eliminato con successo.");
+      setIsAuthOpen(false);
+      alert('Account eliminato.');
+    } catch (err) {
+      alert(err.message || "Impossibile eliminare l'account. Riprova più tardi.");
     }
   };
 
-  const handleTabChange = (tab) => {
-    const protectedTabs = ['scioperi', 'mappa', 'settori'];
-
-    if (protectedTabs.includes(tab) && !isLoggedIn) {
-      setIsAuthOpen(true);
-    } else {
-      setActiveTab(tab);
-    }
-  };
+  const pageProps = { strikes, loading, error, onOpen: setSelectedStrike };
 
   return (
-    <div className={`app-container ${isDarkMode ? '' : 'light-mode'}`} style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <div className="app">
+      <a className="skip-link" href="#contenuto">Vai al contenuto</a>
       <Navbar
         activeTab={activeTab}
-        setActiveTab={handleTabChange}
+        setActiveTab={(t) => goTo(t)}
         isDarkMode={isDarkMode}
         setIsDarkMode={setIsDarkMode}
         setIsAuthOpen={setIsAuthOpen}
@@ -113,57 +151,36 @@ function App() {
         selectedCities={selectedCities}
       />
 
-      <main className="main-content" style={{ flex: 1 }}>
-        {activeTab === 'home' && (
-          <HomeMap
-            setActiveTab={handleTabChange}
-            setFilterCity={setFilterCity}
-            strikes={strikes}
-            isLoggedIn={isLoggedIn}
-          />
-        )}
-
-        {activeTab === 'scioperi' && isLoggedIn && (
-          <StrikesList
-            strikes={strikes} loading={loading} error={error}
-            filterCity={filterCity} setFilterCity={setFilterCity}
-            filterSector={filterSector} setFilterSector={setFilterSector}
-            filterDate={filterDate} setFilterDate={setFilterDate}
-          />
-        )}
-
-        {activeTab === 'mappa' && isLoggedIn && <RegionsGrid />}
-
-        {activeTab === 'settori' && isLoggedIn && (
-          <SectorsPage setActiveTab={handleTabChange} setFilterSector={setFilterSector} />
-        )}
-
-        {activeTab === 'guide' && <SupportGuidePage />}
-
-        {activeTab === 'supporto' && <SupportPage />}
-
-        {['scioperi', 'mappa', 'settori'].includes(activeTab) && !isLoggedIn && (
-          <div className="hero-section" style={{ marginTop: '60px', padding: '40px', border: '1px solid var(--border)', borderRadius: '16px', background: 'var(--card-bg)' }}>
-            <div style={{ display: 'inline-flex', padding: '12px', borderRadius: '50%', background: 'rgba(220, 38, 38, 0.1)', marginBottom: '16px' }}>
-              <Lock size={32} style={{ color: 'var(--accent, #dc2626)' }} />
-            </div>
-            <h2 className="hero-title">Area Riservata</h2>
-            <p className="hero-subtitle" style={{ marginBottom: '24px' }}>Devi effettuare l'accesso per visualizzare questa sezione.</p>
-            <button onClick={() => setIsAuthOpen(true)} className="action-btn" style={{ padding: '10px 24px', fontSize: '14px' }}>
-              Accedi o Registrati
-            </button>
-          </div>
-        )}
+      <main id="contenuto" className="main">
+        {activeTab === 'home' && <HomePage {...pageProps} goTo={goTo} />}
+        {activeTab === 'scioperi' && <StrikesPage {...pageProps} />}
+        {activeTab === 'mappa' && <MapPage key={mapRegion || 'italia'} {...pageProps} initialRegion={mapRegion} />}
+        {activeTab === 'guide' && <div className="page legacy-page"><SupportGuidePage /></div>}
+        {activeTab === 'supporto' && <div className="page legacy-page"><SupportPage /></div>}
       </main>
 
-      <Footer />
+      <Footer updatedAt={updatedAt} />
+
+      <StrikeDetailModal
+        strike={selectedStrike}
+        isOpen={!!selectedStrike}
+        onClose={() => setSelectedStrike(null)}
+        isLoggedIn={isLoggedIn}
+        onRequestLogin={() => {
+          setSelectedStrike(null);
+          setIsAuthOpen(true);
+        }}
+      />
 
       <AuthModal
-        isAuthOpen={isAuthOpen} setIsAuthOpen={setIsAuthOpen}
-        isLoginMode={isLoginMode} setIsLoginMode={setIsLoginMode}
-        email={email} setEmail={setEmail}
-        password={password} setPassword={setPassword}
-        setIsLoggedIn={setIsLoggedIn}
+        isAuthOpen={isAuthOpen}
+        setIsAuthOpen={setIsAuthOpen}
+        isLoginMode={isLoginMode}
+        setIsLoginMode={setIsLoginMode}
+        email={email}
+        password={password}
+        setPassword={setPassword}
+        onLoginSuccess={handleLoginSuccess}
         isLoggedIn={isLoggedIn}
         handleLogout={handleLogout}
         handleDeleteAccount={handleDeleteAccount}

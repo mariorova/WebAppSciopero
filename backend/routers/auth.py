@@ -4,14 +4,15 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 from datetime import datetime, timedelta
-from jose import jwt
 import os
 from authlib.integrations.starlette_client import OAuth
 from dotenv import load_dotenv
 
 from database import get_db
 from models.user import User
+from models.source import Vote
 from schemas.user_schema import UserCreate, UserLogin, UserResponse, Token
+from security import create_access_token, get_current_user, ACCESS_TOKEN_EXPIRE_MINUTES
 
 load_dotenv()
 
@@ -20,10 +21,10 @@ router = APIRouter(tags=["Autenticazione"])
 # Configurazione per l'hashing delle password
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-# Configurazioni JWT
-SECRET_KEY = "chiave_segreta_super_sicura_da_cambiare"
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60
+# Le configurazioni JWT (SECRET_KEY, scadenza) sono in security.py e arrivano dal .env
+
+# URL del frontend a cui tornare dopo il login social
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
 # Configurazione OAuth (Google e Meta)
 oauth = OAuth()
@@ -48,6 +49,15 @@ oauth.register(
     client_kwargs={"scope": "public_profile"},
 )
 
+def unique_username(db: Session, base: str) -> str:
+    """Lo username è UNIQUE nel DB: se è già preso aggiunge un numero (mario, mario2, mario3...)."""
+    base = (base or "utente").strip().replace(" ", "") or "utente"
+    candidate, n = base, 1
+    while db.query(User).filter(User.username == candidate).first():
+        n += 1
+        candidate = f"{base}{n}"
+    return candidate
+
 def hash_password(password: str):
     if len(password) > 72:
         password = password[:72]
@@ -58,12 +68,6 @@ def verify_password(plain_password, hashed_password):
         plain_password = plain_password[:72]
     return pwd_context.verify(plain_password, hashed_password)
 
-def create_access_token(data: dict, expires_delta: timedelta = None):
-    to_encode = data.copy()
-    expire = datetime.utcnow() + (expires_delta or timedelta(minutes=15))
-    to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(user_data: UserCreate, db: Session = Depends(get_db)):
     existing_user = db.query(User).filter(User.email == user_data.email).first()
@@ -73,7 +77,7 @@ def register(user_data: UserCreate, db: Session = Depends(get_db)):
             detail="Email già registrata nel sistema."
         )
     
-    username = getattr(user_data, "username", None) or user_data.email.split("@")[0]
+    username = unique_username(db, getattr(user_data, "username", None) or user_data.email.split("@")[0])
     
     hashed_pwd = hash_password(user_data.password)
     new_user = User(
@@ -123,7 +127,7 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
         email = user_info.get("email")
         user = db.query(User).filter(User.email == email).first()
         if not user:
-            username = email.split("@")[0]
+            username = unique_username(db, email.split("@")[0])
             dummy_password = hash_password(os.urandom(24).hex())
             user = User(username=username, email=email, password_hash=dummy_password)
             db.add(user)
@@ -133,8 +137,9 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
         access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
         access_token = create_access_token(data={"sub": user.email}, expires_delta=access_token_expires)
         
-        frontend_url = f"http://localhost:5173/?token={access_token}&email={user.email}"
-        return RedirectResponse(url=frontend_url)
+        # Il token viaggia nel frammento (#): il browser non lo invia mai al server
+        # e non finisce nei log o negli header Referer.
+        return RedirectResponse(url=f"{FRONTEND_URL}/#token={access_token}")
         
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Errore OAuth Google: {str(e)}")
@@ -157,7 +162,7 @@ async def meta_callback(request: Request, db: Session = Depends(get_db)):
         
         user = db.query(User).filter(User.email == email).first()
         if not user:
-            username = user_info.get("name", email.split("@")[0]).replace(" ", "")
+            username = unique_username(db, user_info.get("name", email.split("@")[0]))
             dummy_password = hash_password(os.urandom(24).hex())
             user = User(username=username, email=email, password_hash=dummy_password)
             db.add(user)
@@ -167,8 +172,22 @@ async def meta_callback(request: Request, db: Session = Depends(get_db)):
         access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
         access_token = create_access_token(data={"sub": user.email}, expires_delta=access_token_expires)
         
-        frontend_url = f"http://localhost:5173/?token={access_token}&email={user.email}"
-        return RedirectResponse(url=frontend_url)
+        # Il token viaggia nel frammento (#): il browser non lo invia mai al server
+        # e non finisce nei log o negli header Referer.
+        return RedirectResponse(url=f"{FRONTEND_URL}/#token={access_token}")
         
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Errore OAuth Meta: {str(e)}")
+
+# --- PROFILO UTENTE ---
+@router.get("/me", response_model=UserResponse)
+def read_me(current_user: User = Depends(get_current_user)):
+    """Restituisce l'utente collegato al token: serve al frontend per ripristinare la sessione."""
+    return current_user
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_me(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Elimina davvero l'account e i voti dell'utente."""
+    db.query(Vote).filter(Vote.user_id == current_user.id).delete()
+    db.delete(current_user)
+    db.commit()

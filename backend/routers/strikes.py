@@ -1,64 +1,41 @@
 import re
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.orm import Session
-from typing import Optional
 from datetime import datetime
-from jose import jwt, JWTError
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy.orm import Session, joinedload
 
 from database import get_db
 from models.strike import Strike
-from models.user import User
-from schemas.strike_schema import StrikeDetailResponse
+from security import require_admin
 from scraper.scheduler import run_spider_safely
+from scraper.mit import SOURCE_NAME as MIT_SOURCE_NAME
 from scraper.spider import (
     split_multi_date_paragraph,
     extract_dates_from_text,
     find_city,
     classify_sector,
     smart_truncate,
-    clean_atm_pub_date
+    clean_atm_pub_date,
 )
 
 router = APIRouter(prefix="", tags=["Scioperi"])
 
-SECRET_KEY = "chiave_segreta_super_sicura_da_cambiare"
-ALGORITHM = "HS256"
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
-
+# Aziende/enti riconoscibili nel testo: servono ad agganciare una notizia allo sciopero MIT giusto
 KNOWN_ENTITIES = [
-    "enav", "atm", "atvo", "amt", "amtab", "atac", "trenord", "trenitalia",
-    "italo", "ntv", "rfi", "iren", "sicuritalia", "ivri", "malpensa",
-    "linate", "marco polo", "telecomunicazioni", "vincenzo miele", "eav", "anm"
+    "enav", "techno sky", "atm", "atvo", "amt", "amtab", "amat", "atac", "anm", "eav", "gtt", "tper",
+    "trenord", "trenitalia", "italo", "ntv", "rfi", "arst", "ferrovie sud est", "sbb cargo",
+    "malpensa", "linate", "fiumicino", "marco polo",
 ]
 
 NOISE_KEYWORDS = [
     "siulp", "divise", "previdenza dedicata", "cambiamenti al servizio",
-    "deviazioni", "felice romano"
+    "deviazioni", "felice romano",
 ]
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Credenziali di autenticazione non valide o mancanti",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        email: str = payload.get("sub")
-        if email is None:
-            raise credentials_exception
-    except JWTError:
-        raise credentials_exception
-    
-    user = db.query(User).filter(User.email == email).first()
-    if user is None:
-        raise credentials_exception
-    return user
 
 def extract_entity_key(text: str) -> str:
-    t_low = text.lower()
+    t_low = (text or "").lower()
     for ent in KNOWN_ENTITIES:
         if re.search(rf'\b{re.escape(ent)}\b', t_low):
             return ent
@@ -66,264 +43,229 @@ def extract_entity_key(text: str) -> str:
         return "sciopero_generale"
     return ""
 
-def is_valid_strike_record(desc: str, source_name: str) -> bool:
-    """Scarta eventuali vecchi record non pertinenti (deviazioni tram o articoli politici)."""
+
+def is_valid_strike_record(desc: str) -> bool:
+    """Scarta record non pertinenti (deviazioni tram, articoli politici)."""
     d_low = desc.lower()
-    if any(nk in d_low for nk in NOISE_KEYWORDS):
-        if "sciopero" not in d_low:
-            return False
     if "siulp" in d_low or "previdenza dedicata" in d_low:
+        return False
+    if any(nk in d_low for nk in NOISE_KEYWORDS) and "sciopero" not in d_low:
         return False
     return True
 
-def parse_and_enrich_strike(s: Strike):
-    desc = s.description or ""
-    # Normalizza sempre start_time a mezzanotte (00:00:00) se aveva un orario fittizio di esecuzione spider
-    start_dt = s.start_time.replace(hour=0, minute=0, second=0, microsecond=0) if s.start_time else datetime.now()
-    end_dt = s.end_time.replace(hour=23, minute=59, second=59, microsecond=0) if s.end_time else datetime.now()
-    city = s.city or "Nazionale"
-    sector = s.sector or "Trasporti"
 
-    date_matches = re.findall(r'(\d{2})/(\d{2})/(\d{4})', desc)
-    if len(date_matches) >= 2:
-        d1, m1, y1 = map(int, date_matches[0])
-        d2, m2, y2 = map(int, date_matches[1])
-        start_dt = datetime(y1, m1, d1, 0, 0, 0)
-        end_dt = datetime(y2, m2, d2, 23, 59, 59)
-    elif len(date_matches) == 1:
-        d1, m1, y1 = map(int, date_matches[0])
-        start_dt = datetime(y1, m1, d1, 0, 0, 0)
-        end_dt = datetime(y1, m1, d1, 23, 59, 59)
+def _source_ref(s: Strike) -> Optional[dict]:
+    return {"id": s.source.id, "nome": s.source.name} if s.source else None
 
-    clean_desc = clean_atm_pub_date(desc)
-    if clean_desc.startswith("MIT:"):
-        raw_body = clean_desc.replace("MIT:", "").strip()
-        parts = [p.strip() for p in raw_body.split(" - ") if p.strip()]
-        if len(parts) >= 5:
-            sindacato = parts[2]
-            settore_mit = parts[3]
-            azienda_mezzi = parts[4]
-            modalita = parts[5] if len(parts) > 5 and not re.search(r'\d{2}/\d{2}/\d{4}', parts[5]) else ""
-            sector = classify_sector(settore_mit, raw_body)
-            if modalita and modalita.lower() not in ["nazionale", "regionale", "locale"]:
-                clean_desc = f"{azienda_mezzi} • Orari/Modalità: {modalita} • Sindacati: {sindacato}"
-            else:
-                clean_desc = f"{azienda_mezzi} • Sindacati: {sindacato}"
 
-    detected_city = find_city(clean_desc)
-    if city in ["Nazionale / Varie", "Nazionale"] and detected_city != "Nazionale":
-        city = detected_city
-    if "(na)" in clean_desc.lower() or "volla" in clean_desc.lower():
-        city = "Napoli"
+def _base_item(s: Strike, **overrides) -> dict:
+    item = {
+        "id_sciopero": s.id,
+        "citta": s.city or "Nazionale",
+        "settore": s.sector or "Trasporti",
+        "data_inizio_dt": s.start_time,
+        "data_fine_dt": s.end_time,
+        "orario_definito": bool(s.has_time),
+        "descrizione": s.description or "",
+        "regione": s.region,
+        "provincia": s.province,
+        "azienda": s.company,
+        "categoria": s.category,
+        "sindacati": s.unions,
+        "modalita": s.modality,
+        "rilevanza": s.relevance,
+        "note": s.notes,
+        "fonti": [_source_ref(s)] if s.source else [],
+        "ufficiale": bool(s.source and s.source.name == MIT_SOURCE_NAME),
+        "entity": extract_entity_key(f"{s.company or ''} {s.description or ''}"),
+    }
+    item.update(overrides)
+    return item
 
-    clean_desc = re.sub(r'^(?:Sky TG24|Leggo\.it|Leggo)\s*[•\-:]\s*', '', clean_desc, flags=re.IGNORECASE).strip()
 
-    return start_dt, end_dt, city, sector, clean_desc
+def _news_items(s: Strike) -> list[dict]:
+    """Record di fonti non ufficiali (ATM, Trenord, giornali): testo libero da interpretare."""
+    desc = clean_atm_pub_date(s.description or "")
+    desc = re.sub(r'^(?:Sky TG24|Leggo\.it|Leggo)\s*[•\-:]\s*', '', desc, flags=re.IGNORECASE).strip()
+    if not is_valid_strike_record(desc):
+        return []
 
-def expand_and_deduplicate_strikes(strikes: list[Strike]) -> list[dict]:
-    expanded_items = []
+    source_name = s.source.name if s.source else ""
+    chunks = split_multi_date_paragraph(desc) if any(k in source_name.lower() for k in ["leggo", "sky"]) else [desc]
 
-    for s in strikes:
-        source_name = s.source.name if s.source else "Fonte Ufficiale"
-        start_dt, end_dt, parsed_city, parsed_sector, parsed_desc = parse_and_enrich_strike(s)
+    items = []
+    for chunk in chunks:
+        if len(chunks) > 1:
+            c_start, c_end = extract_dates_from_text(chunk, allow_fallback=False)
+            if not c_start:
+                continue
+            items.append(_base_item(
+                s, citta=find_city(chunk), settore=classify_sector("", chunk),
+                data_inizio_dt=c_start, data_fine_dt=c_end, descrizione=chunk,
+                entity=extract_entity_key(chunk),
+            ))
+        else:
+            city = s.city or "Nazionale"
+            detected = find_city(chunk)
+            if city == "Nazionale" and detected != "Nazionale":
+                city = detected
+            items.append(_base_item(s, citta=city, descrizione=chunk))
+    return items
 
-        if not is_valid_strike_record(parsed_desc, source_name):
+
+def _same_place(a: str, b: str) -> bool:
+    a, b = a.lower(), b.lower()
+    return a == b or "nazionale" in (a, b) or a in b or b in a
+
+
+def _matches(news: dict, official: dict) -> bool:
+    if news["data_inizio_dt"].date() != official["data_inizio_dt"].date():
+        return False
+    if news["entity"] and news["entity"] == official["entity"]:
+        return _same_place(news["citta"], official["citta"])
+    return (
+        news["citta"].lower() != "nazionale"
+        and news["citta"].lower() == official["citta"].lower()
+        and news["settore"].lower() == official["settore"].lower()
+    )
+
+
+def _add_sources(target: dict, refs: list[dict]) -> None:
+    for ref in refs:
+        if ref and ref not in target["fonti"]:
+            target["fonti"].append(ref)
+
+
+def build_strike_list(strikes: list[Strike]) -> list[dict]:
+    """
+    Regole:
+    1. Ogni riga del MIT è uno sciopero distinto e non viene mai fusa con un'altra riga MIT
+       (es. il 15/01 ENAV Roma, ENAV Padova e ENAV Linate restano tre card separate).
+    2. Una notizia di un'altra fonte che corrisponde a uno sciopero MIT (stesso giorno e stessa
+       azienda, oppure stessa città e settore) diventa una fonte di conferma di quello sciopero.
+    3. Le notizie senza corrispondenza vengono fuse tra loro se coincidono e restano
+       "da verificare" (ufficiale = False).
+    """
+    official = [_base_item(s) for s in strikes if s.source and s.source.name == MIT_SOURCE_NAME]
+    news = [it for s in strikes if not (s.source and s.source.name == MIT_SOURCE_NAME) for it in _news_items(s)]
+
+    unmatched: list[dict] = []
+    for item in news:
+        target = next((o for o in official if _matches(item, o)), None)
+        if target:
+            _add_sources(target, item["fonti"])
             continue
-
-        if any(k in source_name.lower() for k in ["leggo", "sky"]):
-            sub_chunks = split_multi_date_paragraph(parsed_desc)
+        dup = next((u for u in unmatched if _matches(item, u) or _matches(u, item)), None)
+        if dup:
+            _add_sources(dup, item["fonti"])
+            if len(item["descrizione"]) > len(dup["descrizione"]):
+                dup["descrizione"] = item["descrizione"]
         else:
-            sub_chunks = [parsed_desc]
+            unmatched.append(item)
 
-        if len(sub_chunks) > 1:
-            for chunk in sub_chunks:
-                if not is_valid_strike_record(chunk, source_name):
-                    continue
-                c_start, c_end = extract_dates_from_text(chunk, allow_fallback=False)
-                if not c_start or not c_end:
-                    continue
-                c_city = find_city(chunk)
-                c_sector = classify_sector("", chunk)
-                expanded_items.append({
-                    "id_sciopero": s.id,
-                    "citta": c_city,
-                    "settore": c_sector,
-                    "data_inizio_dt": c_start,
-                    "data_fine_dt": c_end,
-                    "descrizione": chunk,
-                    "fonti": [source_name],
-                    "entity": extract_entity_key(chunk)
-                })
-        else:
-            # Per fonti non-MIT, verifica che ci sia effettivamente una data valida o un riferimento allo sciopero
-            if source_name == "ATM Milano":
-                re_start, re_end = extract_dates_from_text(parsed_desc, allow_fallback=False)
-                if re_start and re_end:
-                    start_dt, end_dt = re_start, re_end
+    return official + unmatched
 
-            expanded_items.append({
-                "id_sciopero": s.id,
-                "citta": parsed_city,
-                "settore": parsed_sector,
-                "data_inizio_dt": start_dt,
-                "data_fine_dt": end_dt,
-                "descrizione": parsed_desc,
-                "fonti": [source_name],
-                "entity": extract_entity_key(parsed_desc)
-            })
 
-    # Raggruppamento degli scioperi uguali provenienti da FONTI DIVERSE
-    merged_groups = []
+def _status(start: datetime, end: datetime, now: datetime) -> str:
+    if start <= now <= end:
+        return "in_corso"
+    if start > now:
+        return "in_programma"
+    return "concluso"
 
-    for item in expanded_items:
-        item_day = item["data_inizio_dt"].date()
-        item_city = item["citta"].lower()
-        item_sec = item["settore"].lower()
-        item_ent = item["entity"]
-        item_source = item["fonti"][0]
 
-        matched_group = None
-        for grp in merged_groups:
-            # Regola fondamentale: NON concatenare mai due record diversi che provengono già dalla STESSA fonte
-            if item_source in grp["fonti"] and item["descrizione"] != grp["descrizione"]:
-                continue
+def serialize(item: dict, now: datetime) -> dict:
+    start, end = item["data_inizio_dt"], item["data_fine_dt"]
+    return {
+        "id_sciopero": item["id_sciopero"],
+        "citta": item["citta"],
+        "settore": item["settore"],
+        "data_inizio": start.isoformat(),
+        "data_fine": end.isoformat(),
+        "orario_definito": item["orario_definito"],
+        "descrizione_sintetica": smart_truncate(item["descrizione"], 295),
+        "regione": item["regione"],
+        "provincia": item["provincia"],
+        "azienda": item["azienda"],
+        "categoria": item["categoria"],
+        "sindacati": item["sindacati"],
+        "modalita": item["modalita"],
+        "rilevanza": item["rilevanza"],
+        "note": item["note"],
+        "ufficiale": item["ufficiale"],
+        "fonte_nome": " • ".join(f["nome"] for f in item["fonti"]),
+        "fonti": item["fonti"],  # [{id, nome}] per votare l'affidabilità di ciascuna fonte
+        "scioperoLNK": f"/api/scioperi/{item['id_sciopero']}",
+        "stato": _status(start, end, now),
+    }
 
-            grp_day = grp["data_inizio_dt"].date()
-            if item_day != grp_day:
-                continue
-
-            grp_city = grp["citta"].lower()
-            grp_sec = grp["settore"].lower()
-            grp_ent = grp["entity"]
-
-            same_entity = bool(item_ent and grp_ent and item_ent == grp_ent)
-            same_city_or_national = (
-                item_city == grp_city
-                or "nazionale" in item_city
-                or "nazionale" in grp_city
-                or item_city in grp_city
-                or grp_city in item_city
-            )
-
-            same_specific_city_sector = (
-                item_city != "nazionale"
-                and item_city == grp_city
-                and item_sec == grp_sec
-                and (not item_ent or not grp_ent or item_ent == grp_ent)
-            )
-
-            if (same_entity and same_city_or_national) or same_specific_city_sector:
-                matched_group = grp
-                break
-
-        if matched_group:
-            for f in item["fonti"]:
-                if f not in matched_group["fonti"]:
-                    matched_group["fonti"].append(f)
-
-            if matched_group["citta"] == "Nazionale" and item["citta"] != "Nazionale":
-                matched_group["citta"] = item["citta"]
-
-            # Mantiene la descrizione più ricca e pulita senza concatenare muri di testo con "|"
-            if len(item["descrizione"]) > len(matched_group["descrizione"]) and "MIT" not in matched_group["fonti"][0]:
-                matched_group["descrizione"] = item["descrizione"]
-        else:
-            merged_groups.append(item)
-
-    return merged_groups
 
 @router.get("", status_code=status.HTTP_200_OK)
 def get_scioperi(
-    citta: Optional[str] = Query(None, description="Filtra per città (es. Milano)"),
+    citta: Optional[str] = Query(None, description="Filtra per città, provincia o regione (es. Milano, Lazio)"),
     settore: Optional[str] = Query(None, description="Filtra per settore (es. TPL)"),
-    attivi_ora: Optional[bool] = Query(False, description="Filtra solo gli scioperi attivi in questo momento"),
-    solo_futuri: Optional[bool] = Query(False, description="Filtra solo gli scioperi in programma nel futuro"),
+    attivi_ora: Optional[bool] = Query(False, description="Solo gli scioperi in corso adesso"),
+    solo_futuri: Optional[bool] = Query(False, description="Solo gli scioperi in programma"),
+    solo_ufficiali: Optional[bool] = Query(False, description="Solo gli scioperi confermati dal MIT"),
     page: int = Query(0, ge=0),
     size: int = Query(200, ge=1, le=500),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
-    strikes = db.query(Strike).all()
+    strikes = db.query(Strike).options(joinedload(Strike.source)).all()
     now = datetime.now()
 
-    deduped_items = expand_and_deduplicate_strikes(strikes)
-    
     results = []
-    for item in deduped_items:
-        start_dt = item["data_inizio_dt"]
-        end_dt = item["data_fine_dt"]
-        parsed_city = item["citta"]
-        parsed_sector = item["settore"]
-        parsed_desc = item["descrizione"]
-
-        if citta and citta.lower() not in parsed_city.lower():
+    for item in build_strike_list(strikes):
+        row = serialize(item, now)
+        if row["stato"] == "concluso":
             continue
-        if settore and settore.lower() not in parsed_sector.lower():
+        if citta:
+            place = " ".join(filter(None, [row["citta"], row["provincia"], row["regione"]])).lower()
+            if citta.lower() not in place:
+                continue
+        if settore and settore.lower() not in row["settore"].lower():
             continue
-
-        if start_dt <= now <= end_dt:
-            stato = "in_corso"
-        elif start_dt > now:
-            stato = "in_programma"
-        else:
-            stato = "concluso"
-
-        if stato == "concluso":
+        if attivi_ora and row["stato"] != "in_corso":
             continue
-
-        if attivi_ora and stato != "in_corso":
+        if solo_futuri and row["stato"] != "in_programma":
             continue
-        if solo_futuri and stato != "in_programma":
+        if solo_ufficiali and not row["ufficiale"]:
             continue
+        results.append(row)
 
-        fonti_str = " • ".join(item["fonti"])
-
-        results.append({
-            "id_sciopero": item["id_sciopero"],
-            "citta": parsed_city,
-            "settore": parsed_sector,
-            "data_inizio": start_dt.isoformat(),
-            "data_fine": end_dt.isoformat(),
-            "descrizione_sintetica": smart_truncate(parsed_desc, 295),
-            "fonte_nome": fonti_str,
-            "scioperoLNK": f"/api/scioperi/{item['id_sciopero']}",
-            "stato": stato
-        })
-
-    results.sort(key=lambda x: x["data_inizio"])
+    results.sort(key=lambda x: (x["data_inizio"], not x["ufficiale"]))
     total = len(results)
-    paginated = results[page * size : (page + 1) * size]
-        
     return {
         "page": page,
         "size": size,
         "citta": citta,
         "total_results": total,
-        "results": paginated
+        "aggiornato_alle": now.isoformat(),
+        "results": results[page * size: (page + 1) * size],
     }
 
-@router.post("/trigger-spider", status_code=status.HTTP_200_OK)
+
+@router.post("/trigger-spider", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin)])
 async def trigger_spider_manually():
-    success = await run_spider_safely()
-    if not success:
-        return {
-            "status": "busy", 
-            "message": "Un ciclo di scraping è già in esecuzione. Richiesta ignorata."
-        }
-    return {
-        "status": "success", 
-        "message": "Spider multi-fonte eseguito con successo!"
-    }
-
-@router.get("/{id}", response_model=StrikeDetailResponse)
-def get_sciopero_detail(
-    id: int, 
-    current_user: User = Depends(get_current_user), 
-    db: Session = Depends(get_db)
-):
-    strike = db.query(Strike).filter(Strike.id == id).first()
-    if not strike:
+    """Avvio manuale dello spider: richiede l'header X-Admin-Token uguale ad ADMIN_TOKEN del .env."""
+    result = await run_spider_safely()
+    if result == "busy":
+        return {"status": "busy", "message": "Un ciclo di scraping è già in esecuzione. Richiesta ignorata."}
+    if result == "failed":
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, 
-            detail="Sciopero non trovato"
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Lo spider si è interrotto con un errore: controlla /api/logs per i dettagli.",
         )
-    return strike
+    return {"status": "success", "message": "Spider multi-fonte eseguito con successo!"}
+
+
+@router.get("/{id}", status_code=status.HTTP_200_OK)
+def get_sciopero_detail(id: int, db: Session = Depends(get_db)):
+    """Dettaglio pubblico di uno sciopero, nello stesso formato dell'elenco."""
+    strike = db.query(Strike).options(joinedload(Strike.source)).filter(Strike.id == id).first()
+    if not strike:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sciopero non trovato")
+    items = build_strike_list([strike])
+    if not items:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sciopero non trovato")
+    return serialize(items[0], datetime.now())

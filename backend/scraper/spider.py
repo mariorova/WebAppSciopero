@@ -1,4 +1,5 @@
 import re
+import hashlib
 from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 from models.strike import Strike
@@ -6,6 +7,8 @@ from models.source import Source
 from models.spider_log import SpiderLog
 from database import SessionLocal
 from playwright.async_api import async_playwright
+import asyncio
+from scraper.mit import fetch_mit_strikes
 
 MESI_IT = {
     "gennaio": 1, "febbraio": 2, "marzo": 3, "aprile": 4,
@@ -15,6 +18,18 @@ MESI_IT = {
 
 NUM_TO_MESE_IT = {v: k for k, v in MESI_IT.items()}
 MESI_REGEX = "|".join(MESI_IT.keys())
+
+def strike_fingerprint(item: dict) -> str:
+    """Hash stabile di uno sciopero: stesso contenuto => stessa impronta => stesso ID nel DB."""
+    key = "|".join([
+        item['source_name'],
+        item['start_time'].isoformat(),
+        item['end_time'].isoformat(),
+        item['city'].lower(),
+        item['sector'].lower(),
+        re.sub(r'\s+', ' ', item['description']).strip().lower(),
+    ])
+    return hashlib.sha256(key.encode('utf-8')).hexdigest()
 
 def smart_truncate(text: str, max_len: int = 290) -> str:
     """Taglia il testo senza mai spezzare le parole a metà."""
@@ -412,6 +427,79 @@ async def scrape_leggo_articles(page, now_threshold: datetime) -> list[dict]:
 
     return leggo_list
 
+# Campi strutturati opzionali che una fonte può fornire (oggi il MIT)
+STRUCTURED_FIELDS = (
+    "region", "province", "company", "category", "unions", "modality",
+    "relevance", "notes", "mit_sector", "has_time", "proclaimed_on",
+)
+
+def save_results(db: Session, groups: list[list[dict]]) -> int:
+    """
+    Salva i risultati dello spider. Restituisce il numero di scioperi NUOVI inseriti.
+    Gli scioperi già presenti (stessa impronta) mantengono il loro ID.
+    """
+    # Salvataggio nel database per ciascuna fonte
+    total_saved = 0
+    for group in groups:
+        s_name = group[0]['source_name'] if group else None
+        if not group:
+            continue
+        s_url = group[0]['source_url']
+
+        src = db.query(Source).filter(Source.name == s_name).first()
+        if not src:
+            src = Source(name=s_name, url=s_url)
+            db.add(src)
+            db.flush()
+        else:
+            src.url = s_url
+
+        # Aggiornamento incrementale: gli scioperi invariati mantengono il loro ID,
+        # quelli nuovi vengono aggiunti e quelli spariti dalla fonte rimossi.
+        existing = {}
+        for st in db.query(Strike).filter(Strike.source_id == src.id).all():
+            if st.fingerprint:
+                existing[st.fingerprint] = st
+            else:
+                db.delete(st)  # record creati prima delle impronte: vengono sostituiti
+        seen_fps = set()
+        for item in group:
+            fp = strike_fingerprint(item)
+            if fp in seen_fps:
+                continue
+            seen_fps.add(fp)
+            extra = {k: item[k] for k in STRUCTURED_FIELDS if k in item}
+            if fp not in existing:
+                db.add(Strike(
+                    city=item['city'],
+                    sector=item['sector'],
+                    description=item['description'],
+                    start_time=item['start_time'],
+                    end_time=item['end_time'],
+                    source_id=src.id,
+                    fingerprint=fp,
+                    **extra
+                ))
+                total_saved += 1
+            else:
+                # stesso sciopero: l'ID resta uguale, aggiorniamo solo i campi strutturati
+                for k, v in extra.items():
+                    setattr(existing[fp], k, v)
+        for fp, old_strike in existing.items():
+            if fp not in seen_fps:
+                db.delete(old_strike)
+        db.flush()
+
+    # Pulizia di sicurezza: se una fonte (es. ATM o Leggo) in questo giro ha 0 risultati validi,
+    # rimuove eventuali vecchi record sporchi rimasti nel DB da esecuzioni precedenti!
+    non_empty = {g[0]['source_name'] for g in groups if g}
+    for source_label in ["ATM Milano", "Leggo.it Cronaca"]:
+        if source_label not in non_empty:
+            old_src = db.query(Source).filter(Source.name == source_label).first()
+            if old_src:
+                db.query(Strike).filter(Strike.source_id == old_src.id).delete()
+    return total_saved
+
 async def run_spider():
     db: Session = SessionLocal()
     log_entry = SpiderLog(status="RUNNING", records_added=0)
@@ -421,204 +509,40 @@ async def run_spider():
 
     mit_list, atm_list, trenord_list, sky_list, leggo_list = [], [], [], [], []
     now_threshold = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    errors: list[str] = []
 
     try:
-        async with async_playwright() as p:
-            browser = await p.chromium.launch(
-                headless=True,
-                args=["--disable-blink-features=AutomationControlled", "--no-sandbox"]
-            )
-            context = await browser.new_context(
-                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
-            )
-            page = await context.new_page()
+        # 1. PORTALE MIT (fonte ufficiale): semplice richiesta HTTP, nessun browser necessario
+        try:
+            mit_items = await asyncio.to_thread(fetch_mit_strikes)
+            mit_list = [it for it in mit_items if it['end_time'] >= now_threshold]
+        except Exception as e:
+            errors.append(f"MIT: {e}")
+            print(f"Errore MIT: {e}")
 
-            # 1. PORTALE MIT
-            try:
-                await page.goto("https://scioperi.mit.gov.it/mit2/public/scioperi", timeout=45000)
-                await page.wait_for_timeout(4000)
-                mit_url = page.url
-                rows = await page.locator("table tbody tr").all()
-                for row in rows:
-                    cells = await row.locator("td").all()
-                    if len(cells) >= 4:
-                        raw_texts = [await c.inner_text() for c in cells]
-                        clean_cells = [re.sub(r'\s+', ' ', t).strip() for t in raw_texts if re.sub(r'\s+', ' ', t).strip()]
-                        if len(clean_cells) < 4:
-                            continue
-                        row_str = " - ".join(clean_cells)
-                        if not re.search(r'\d{2}/\d{2}/\d{4}', row_str):
-                            continue
-                        start_dt, end_dt = extract_dates_from_text(row_str, allow_fallback=False)
-                        if not start_dt or not end_dt:
-                            continue
-                        sindacati = clean_cells[2] if len(clean_cells) > 2 else "N/D"
-                        settore_mit = clean_cells[3] if len(clean_cells) > 3 else ""
-                        ente = clean_cells[4] if len(clean_cells) > 4 else ""
-                        modalita = clean_cells[5] if len(clean_cells) > 5 and not re.search(r'\d{2}/\d{2}/\d{4}', clean_cells[5]) else ""
+        # 2-5. Fonti secondarie (servono Playwright e i suoi browser: `playwright install chromium`)
+        try:
+            await _scrape_secondary_sources(atm_list, trenord_list, sky_list, leggo_list, now_threshold)
+        except Exception as e:
+            errors.append(f"Fonti secondarie (Playwright): {e}")
+            print(f"Errore fonti secondarie: {e}")
 
-                        info_parts = [p for p in [ente, f"Orari/Modalità: {modalita}" if modalita else "", f"Sindacati: {sindacati}"] if p]
-                        mit_list.append({
-                            'city': find_city(row_str),
-                            'sector': classify_sector(settore_mit, row_str),
-                            'description': smart_truncate(" • ".join(info_parts), 295),
-                            'start_time': start_dt,
-                            'end_time': end_dt,
-                            'source_name': 'Ministero delle Infrastrutture e dei Trasporti (MIT)',
-                            'source_url': mit_url
-                        })
-            except Exception as e:
-                print(f"Errore MIT: {e}")
-
-            # 2. ATM MILANO (Solo veri scioperi, mai normali deviazioni tram/bus!)
-            try:
-                await page.goto("https://www.atm.it/it/Pagine/default.aspx", timeout=35000)
-                await page.wait_for_timeout(3500)
-                atm_current_url = page.url
-                links = await page.locator("a").all()
-                seen_atm = set()
-                skip_atm = ["abbonamenti", "biglietti", "cookie", "privacy", "lavora con noi", "chi siamo", "bandi", "gare", "area riservata", "deviazioni", "cambiamenti al servizio"]
-
-                atm_candidates = []
-                for a in links:
-                    txt = re.sub(r'\s+', ' ', await a.inner_text()).strip()
-                    href = await a.get_attribute("href") or ""
-                    cleaned_txt = clean_atm_pub_date(txt)
-                    if 18 <= len(cleaned_txt) <= 280 and cleaned_txt not in seen_atm:
-                        t_low = cleaned_txt.lower()
-                        # Cattura SOLO se parla esplicitamente di SCIOPERO o SINDACATI
-                        if "sciopero" in t_low and not any(s in t_low for s in skip_atm):
-                            seen_atm.add(cleaned_txt)
-                            full_href = f"https://www.atm.it{href}" if href.startswith("/") else (href if href.startswith("http") else atm_current_url)
-                            atm_candidates.append((cleaned_txt, full_href))
-
-                for cleaned_txt, full_href in atm_candidates[:3]:
-                    # Se il titolo nella home di ATM è troncato coi puntini (es. "Sciopero annunciato da AL Cobas venerdì..."),
-                    # visitiamo la pagina interna dell'avviso per leggere il testo completo e la data esatta!
-                    final_txt = cleaned_txt
-                    if full_href != atm_current_url and ("..." in cleaned_txt or not any(m in cleaned_txt.lower() for m in MESI_IT.keys())):
-                        try:
-                            await page.goto(full_href, timeout=20000)
-                            await page.wait_for_timeout(1500)
-                            page_title = await page.locator("h1, h2, .atm-title").first.inner_text()
-                            page_body = await page.locator("#ctl00_PlaceHolderMain_ctl01__ControlWrapper_RichHtmlField, main, article, body").first.inner_text()
-                            combined_atm = re.sub(r'\s+', ' ', f"{page_title}: {page_body}").strip()
-                            if len(combined_atm) > 30:
-                                final_txt = combined_atm
-                        except Exception:
-                            pass
-
-                    start_atm, end_atm = extract_dates_from_text(final_txt, allow_fallback=False)
-                    if start_atm and end_atm and end_atm >= now_threshold:
-                        atm_list.append({
-                            'city': 'Milano',
-                            'sector': 'TPL',
-                            'description': smart_truncate(f"ATM Milano: {clean_atm_pub_date(final_txt)}", 285),
-                            'start_time': start_atm,
-                            'end_time': end_atm,
-                            'source_name': 'ATM Milano',
-                            'source_url': full_href
-                        })
-            except Exception as e:
-                print(f"Errore ATM: {e}")
-
-            # 3. TRENORD
-            try:
-                trenord_url = "https://www.trenord.it/news/trenord-informa/avvisi/"
-                await page.goto(trenord_url, timeout=35000)
-                await page.wait_for_timeout(3500)
-                tr_current_url = page.url
-                body_lines = [re.sub(r'\s+', ' ', l).strip() for l in (await page.locator("body").inner_text()).split('\n') if len(l.strip()) > 25]
-                seen_tr = set()
-                for line in body_lines:
-                    if "sciopero" in line.lower() and line not in seen_tr:
-                        start_tr, end_tr = extract_dates_from_text(line, allow_fallback=False)
-                        if start_tr and end_tr and end_tr >= now_threshold:
-                            seen_tr.add(line)
-                            trenord_list.append({
-                                'city': 'Milano / Lombardia',
-                                'sector': 'Ferroviario',
-                                'description': smart_truncate(f"Trenord: {line}", 285),
-                                'start_time': start_tr,
-                                'end_time': end_tr,
-                                'source_name': 'Trenord',
-                                'source_url': tr_current_url
-                            })
-                            if len(trenord_list) >= 2:
-                                break
-            except Exception as e:
-                print(f"Errore Trenord: {e}")
-
-            # 4. SKY TG24 CRONACA
-            try:
-                sky_article_urls = await find_sky_monthly_articles(page)
-                print(f"[SKY TG24] Articoli individuati da scansionare: {sky_article_urls}")
-
-                for art_url in sky_article_urls:
-                    try:
-                        cards = await extract_sky_cards_from_article(page, art_url, now_threshold)
-                        for c in cards:
-                            if not any(existing['description'] == c['description'] for existing in sky_list):
-                                sky_list.append(c)
-                    except Exception as e_art:
-                        print(f"[SKY TG24] Errore lettura articolo {art_url}: {e_art}")
-
-                print(f"[SKY TG24] Scioperi estratti dalle schede: {len(sky_list)}")
-            except Exception as e:
-                print(f"Errore Sky TG24: {e}")
-
-            # 5. LEGGO.IT
-            try:
-                leggo_list = await scrape_leggo_articles(page, now_threshold)
-                print(f"[LEGGO.IT] Scioperi estratti: {len(leggo_list)}")
-            except Exception as e:
-                print(f"Errore Leggo.it: {e}")
-
-            await browser.close()
-
-        # Salvataggio nel database per ciascuna fonte
-        total_saved = 0
-        for group in [mit_list, atm_list, trenord_list, sky_list, leggo_list]:
-            s_name = group[0]['source_name'] if group else None
-            if not group:
-                continue
-            s_url = group[0]['source_url']
-
-            src = db.query(Source).filter(Source.name == s_name).first()
-            if not src:
-                src = Source(name=s_name, url=s_url)
-                db.add(src)
-                db.flush()
-            else:
-                src.url = s_url
-
-            db.query(Strike).filter(Strike.source_id == src.id).delete()
-            db.flush()
-
-            for item in group:
-                db.add(Strike(
-                    city=item['city'],
-                    sector=item['sector'],
-                    description=item['description'],
-                    start_time=item['start_time'],
-                    end_time=item['end_time'],
-                    source_id=src.id
-                ))
-                total_saved += 1
-
-        # Pulizia di sicurezza: se una fonte (es. ATM o Leggo) in questo giro ha 0 risultati validi,
-        # rimuove eventuali vecchi record sporchi rimasti nel DB da esecuzioni precedenti!
-        for source_label, grp_list in [("ATM Milano", atm_list), ("Leggo.it Cronaca", leggo_list)]:
-            if not grp_list:
-                old_src = db.query(Source).filter(Source.name == source_label).first()
-                if old_src:
-                    db.query(Strike).filter(Strike.source_id == old_src.id).delete()
+        total_saved = save_results(db, [mit_list, atm_list, trenord_list, sky_list, leggo_list])
 
         log_entry.end_time = datetime.now()
-        log_entry.status = "SUCCESS"
+        if errors and not mit_list:
+            log_entry.status = "FAILED"
+        elif errors:
+            log_entry.status = "PARTIAL"
+        else:
+            log_entry.status = "SUCCESS"
         log_entry.records_added = total_saved
+        log_entry.error_message = "\n".join(errors) or None
         db.commit()
-        print(f"--- SPIDER MULTI-FONTE COMPLETATO: {total_saved} record salvati ---")
+        print(f"--- SPIDER COMPLETATO ({log_entry.status}): MIT {len(mit_list)}, ATM {len(atm_list)}, "
+              f"Trenord {len(trenord_list)}, Sky {len(sky_list)}, Leggo {len(leggo_list)}, nuovi {total_saved} ---")
+        if log_entry.status == "FAILED":
+            raise RuntimeError("; ".join(errors))
 
     except Exception as e:
         db.rollback()
@@ -630,3 +554,122 @@ async def run_spider():
         raise e
     finally:
         db.close()
+
+
+async def _scrape_secondary_sources(atm_list, trenord_list, sky_list, leggo_list, now_threshold):
+    """ATM, Trenord, Sky TG24 e Leggo: siti dinamici letti con Playwright."""
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(
+            headless=True,
+            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"]
+        )
+        context = await browser.new_context(
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+        )
+        page = await context.new_page()
+
+        # 2. ATM MILANO (Solo veri scioperi, mai normali deviazioni tram/bus!)
+        try:
+            await page.goto("https://www.atm.it/it/Pagine/default.aspx", timeout=35000)
+            await page.wait_for_timeout(3500)
+            atm_current_url = page.url
+            links = await page.locator("a").all()
+            seen_atm = set()
+            skip_atm = ["abbonamenti", "biglietti", "cookie", "privacy", "lavora con noi", "chi siamo", "bandi", "gare", "area riservata", "deviazioni", "cambiamenti al servizio"]
+
+            atm_candidates = []
+            for a in links:
+                txt = re.sub(r'\s+', ' ', await a.inner_text()).strip()
+                href = await a.get_attribute("href") or ""
+                cleaned_txt = clean_atm_pub_date(txt)
+                if 18 <= len(cleaned_txt) <= 280 and cleaned_txt not in seen_atm:
+                    t_low = cleaned_txt.lower()
+                    # Cattura SOLO se parla esplicitamente di SCIOPERO o SINDACATI
+                    if "sciopero" in t_low and not any(s in t_low for s in skip_atm):
+                        seen_atm.add(cleaned_txt)
+                        full_href = f"https://www.atm.it{href}" if href.startswith("/") else (href if href.startswith("http") else atm_current_url)
+                        atm_candidates.append((cleaned_txt, full_href))
+
+            for cleaned_txt, full_href in atm_candidates[:3]:
+                # Se il titolo nella home di ATM è troncato coi puntini (es. "Sciopero annunciato da AL Cobas venerdì..."),
+                # visitiamo la pagina interna dell'avviso per leggere il testo completo e la data esatta!
+                final_txt = cleaned_txt
+                if full_href != atm_current_url and ("..." in cleaned_txt or not any(m in cleaned_txt.lower() for m in MESI_IT.keys())):
+                    try:
+                        await page.goto(full_href, timeout=20000)
+                        await page.wait_for_timeout(1500)
+                        page_title = await page.locator("h1, h2, .atm-title").first.inner_text()
+                        page_body = await page.locator("#ctl00_PlaceHolderMain_ctl01__ControlWrapper_RichHtmlField, main, article, body").first.inner_text()
+                        combined_atm = re.sub(r'\s+', ' ', f"{page_title}: {page_body}").strip()
+                        if len(combined_atm) > 30:
+                            final_txt = combined_atm
+                    except Exception:
+                        pass
+
+                start_atm, end_atm = extract_dates_from_text(final_txt, allow_fallback=False)
+                if start_atm and end_atm and end_atm >= now_threshold:
+                    atm_list.append({
+                        'city': 'Milano',
+                        'sector': 'TPL',
+                        'description': smart_truncate(f"ATM Milano: {clean_atm_pub_date(final_txt)}", 285),
+                        'start_time': start_atm,
+                        'end_time': end_atm,
+                        'source_name': 'ATM Milano',
+                        'source_url': full_href
+                    })
+        except Exception as e:
+            print(f"Errore ATM: {e}")
+
+        # 3. TRENORD
+        try:
+            trenord_url = "https://www.trenord.it/news/trenord-informa/avvisi/"
+            await page.goto(trenord_url, timeout=35000)
+            await page.wait_for_timeout(3500)
+            tr_current_url = page.url
+            body_lines = [re.sub(r'\s+', ' ', l).strip() for l in (await page.locator("body").inner_text()).split('\n') if len(l.strip()) > 25]
+            seen_tr = set()
+            for line in body_lines:
+                if "sciopero" in line.lower() and line not in seen_tr:
+                    start_tr, end_tr = extract_dates_from_text(line, allow_fallback=False)
+                    if start_tr and end_tr and end_tr >= now_threshold:
+                        seen_tr.add(line)
+                        trenord_list.append({
+                            'city': 'Milano / Lombardia',
+                            'sector': 'Ferroviario',
+                            'description': smart_truncate(f"Trenord: {line}", 285),
+                            'start_time': start_tr,
+                            'end_time': end_tr,
+                            'source_name': 'Trenord',
+                            'source_url': tr_current_url
+                        })
+                        if len(trenord_list) >= 2:
+                            break
+        except Exception as e:
+            print(f"Errore Trenord: {e}")
+
+        # 4. SKY TG24 CRONACA
+        try:
+            sky_article_urls = await find_sky_monthly_articles(page)
+            print(f"[SKY TG24] Articoli individuati da scansionare: {sky_article_urls}")
+
+            for art_url in sky_article_urls:
+                try:
+                    cards = await extract_sky_cards_from_article(page, art_url, now_threshold)
+                    for c in cards:
+                        if not any(existing['description'] == c['description'] for existing in sky_list):
+                            sky_list.append(c)
+                except Exception as e_art:
+                    print(f"[SKY TG24] Errore lettura articolo {art_url}: {e_art}")
+
+            print(f"[SKY TG24] Scioperi estratti dalle schede: {len(sky_list)}")
+        except Exception as e:
+            print(f"Errore Sky TG24: {e}")
+
+        # 5. LEGGO.IT
+        try:
+            leggo_list.extend(await scrape_leggo_articles(page, now_threshold))
+            print(f"[LEGGO.IT] Scioperi estratti: {len(leggo_list)}")
+        except Exception as e:
+            print(f"Errore Leggo.it: {e}")
+
+        await browser.close()

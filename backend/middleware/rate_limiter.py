@@ -14,18 +14,23 @@ def check_rate_limit(request: Request):
     client_ip = request.client.host if request.client else "unknown"
     now = time.time()
     
-    # Applica un limite più rigido sulle rotte di autenticazione/login
-    is_auth_route = "/api/auth/" in request.url.path
+    # Limite più rigido solo sui tentativi di login/registrazione (contro gli attacchi a forza bruta).
+    # /api/auth/me viene chiamato a ogni caricamento pagina e resta nel limite generale.
+    path = request.url.path.rstrip("/")
+    is_auth_route = request.method == "POST" and path in ("/api/auth/login", "/api/auth/register")
     max_allowed = MAX_REQUESTS_AUTH if is_auth_route else MAX_REQUESTS_GENERAL
 
-    # Rimuove i timestamp scaduti fuori dalla finestra temporale
-    timestamps = _request_counts[client_ip]
-    _request_counts[client_ip] = [t for t in timestamps if now - t < RATE_LIMIT_WINDOW]
+    # Contatori separati per login e per il resto, così la navigazione non consuma i tentativi di login
+    bucket = f"{client_ip}:auth" if is_auth_route else client_ip
 
-    if len(_request_counts[client_ip]) >= max_allowed:
+    # Rimuove i timestamp scaduti fuori dalla finestra temporale
+    timestamps = _request_counts[bucket]
+    _request_counts[bucket] = [t for t in timestamps if now - t < RATE_LIMIT_WINDOW]
+
+    if len(_request_counts[bucket]) >= max_allowed:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Troppe richieste effettuate da questo indirizzo IP. Riprova tra qualche minuto."
         )
 
-    _request_counts[client_ip].append(now)
+    _request_counts[bucket].append(now)

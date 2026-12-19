@@ -39,6 +39,11 @@ La comunicazione tra il frontend in React e il backend in FastAPI segue una stru
 * `GET /api/scioperi/{id}` - Dettagli avanzati e mappa delle linee (Protetto)
 * `GET /api/fonti` - Elenco delle fonti monitorate e punteggio di affidabilità
 * `POST /api/fonti/{id}/voti` - Invio voto di affidabilità sulla fonte (Protetto)
+* `GET /api/auth/me` - Utente collegato al token (Protetto)
+* `DELETE /api/auth/me` - Eliminazione dell'account e dei suoi voti (Protetto)
+* `POST /api/scioperi/trigger-spider` - Avvio manuale dello spider (richiede l'header `X-Admin-Token`)
+
+Ogni sciopero restituito da `GET /api/scioperi` contiene anche `fonti`: l'elenco `[{id, nome}]` delle fonti che lo hanno segnalato.
 
 ---
 
@@ -72,6 +77,21 @@ Questo è un progetto in continua evoluzione. Se vuoi suggerire miglioramenti, s
 ```
 
 ---
+
+FONTI E SPIDER:
+- Fonte principale: portale del MIT (https://scioperi.mit.gov.it/scioperi), letto con una semplice richiesta HTTP
+  (backend/scraper/mit.py). Se la tabella non risponde si usa il feed RSS https://scioperi.mit.gov.it/feed.
+  Ogni sciopero salva orari, regione, provincia, azienda, sindacati, modalità e rilevanza.
+- Fonti secondarie (ATM, Trenord, Sky TG24, Leggo): servono Playwright e il suo browser
+  (`playwright install chromium`). Se mancano, lo spider salva comunque i dati del MIT e il log risulta PARTIAL.
+- Le notizie che corrispondono a uno sciopero MIT diventano una conferma; le altre compaiono come "da verificare".
+- Lo spider gira all'avvio del backend e poi ogni 2 ore. Esito in http://localhost:8000/api/logs
+
+CONFIGURAZIONE:
+Copia backend/.env.example in backend/.env e compila i valori.
+- SECRET_KEY è obbligatoria (firma i token di login): python -c "import secrets; print(secrets.token_urlsafe(64))"
+- ADMIN_TOKEN abilita l'avvio manuale dello spider:
+  curl -X POST http://localhost:8000/api/scioperi/trigger-spider -H "X-Admin-Token: <il tuo ADMIN_TOKEN>"
 
 AVVIO BACKEND: 
 cd backend
