@@ -42,6 +42,13 @@
   --strip-hatch: rgba(231, 233, 236, 0.16);
   --rain: #5aa9e6;
 
+  /* Barra del menù: insegna scura come la segnaletica di stazione */
+  --nav-bg: #12161c;
+  --nav-ink: #f1efe6;
+  --nav-muted: #b4bcc8;
+  --nav-line: #2b313b;
+  --nav-hover: rgba(255, 255, 255, 0.08);
+
   /* Pagina (tema scuro) */
   --page: #0f1217;
   --surface: #161a20;
@@ -109,6 +116,12 @@
   --strip-weekend: rgba(43, 47, 53, 0.12);
   --strip-hatch: rgba(43, 47, 53, 0.2);
   --rain: #3d7fb3;
+
+  --nav-bg: #2e343d;
+  --nav-ink: #f0f0ea;
+  --nav-muted: #c9ced5;
+  --nav-line: #424954;
+  --nav-hover: rgba(255, 255, 255, 0.1);
 
   color-scheme: light;
 }
@@ -2205,5 +2218,102 @@ textarea.filter-input {
   }
   .live-dot {
     visibility: visible;
+  }
+}
+
+/* ----- Barra del menù ben visibile (insegna di stazione) ----------------- */
+
+.topbar {
+  background: var(--nav-bg);
+  backdrop-filter: none;
+  border-bottom: 1px solid var(--nav-line);
+  border-top: 4px solid var(--signal);
+  box-shadow: 0 6px 18px -12px rgba(0, 0, 0, 0.6);
+  color: var(--nav-ink);
+}
+.topbar-inner {
+  min-height: 64px;
+  gap: 28px;
+}
+.topbar .wordmark-text {
+  color: var(--nav-ink);
+  font-size: 21px;
+}
+.topbar .wordmark-flaps {
+  font-size: 24px;
+}
+.topbar .wordmark-flaps .flap:not(.flap--accent) {
+  background: linear-gradient(to bottom, #2a303a 0 50%, #222831 50% 100%);
+  color: #f1efe6;
+  box-shadow: none;
+}
+
+.topbar .tabs {
+  gap: 4px;
+}
+.topbar .tab {
+  padding: 9px 16px;
+  border-radius: var(--radius-m);
+  color: var(--nav-muted);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  box-shadow: none;
+  transition: background 120ms ease, color 120ms ease;
+}
+.topbar .tab:hover {
+  color: var(--nav-ink);
+  background: var(--nav-hover);
+}
+/* sezione attiva: targa gialla, come il numero del binario */
+.topbar .tab--on,
+.topbar .tab--on:hover {
+  color: var(--on-signal);
+  background: var(--signal);
+  border-radius: var(--radius-m);
+  box-shadow: none;
+}
+
+.topbar .icon-btn,
+.topbar .account-btn {
+  color: var(--nav-ink);
+  border-color: var(--nav-line);
+  height: 40px;
+}
+.topbar .icon-btn {
+  width: 40px;
+}
+.topbar .icon-btn:hover,
+.topbar .account-btn:hover {
+  background: var(--nav-hover);
+  border-color: var(--nav-muted);
+}
+.topbar .btn--small {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 16px;
+}
+
+/* i pannelli che restano fissi scorrendo partono sotto la barra più alta */
+.home-left,
+.home-right,
+.map-panel {
+  top: 90px;
+}
+
+@media (max-width: 760px) {
+  .topbar-inner {
+    min-height: 0;
+    padding-bottom: 8px;
+  }
+  .topbar .tab {
+    font-size: 16px;
+    padding: 8px 13px;
+  }
+  /* sfumatura a destra: fa capire che le voci scorrono */
+  .topbar .tabs {
+    -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+    mask-image: linear-gradient(90deg, #000 85%, transparent);
+    padding-right: 32px;
   }
 }
