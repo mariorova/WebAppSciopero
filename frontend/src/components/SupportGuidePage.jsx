@@ -16,8 +16,8 @@ export default function SupportGuidePage() {
                 {/* Card 1: Fasce di Garanzia */}
                 <div className="strike-card" style={{ padding: '24px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-                        <div style={{ padding: '10px', borderRadius: '10px', background: 'rgba(220, 38, 38, 0.1)', display: 'inline-flex' }}>
-                            <Clock size={24} style={{ color: 'var(--accent, #dc2626)' }} />
+                        <div style={{ padding: '10px', borderRadius: '10px', background: 'color-mix(in srgb, var(--signal) 20%, transparent)', display: 'inline-flex' }}>
+                            <Clock size={24} style={{ color: 'var(--signal-text)' }} />
                         </div>
                         <h3 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>Le Fasce Orarie di Garanzia</h3>
                     </div>
@@ -34,8 +34,8 @@ export default function SupportGuidePage() {
                 {/* Card 2: Diritti del Passeggero e Rimborsi */}
                 <div className="strike-card" style={{ padding: '24px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-                        <div style={{ padding: '10px', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.1)', display: 'inline-flex' }}>
-                            <FileText size={24} style={{ color: '#3b82f6' }} />
+                        <div style={{ padding: '10px', borderRadius: '10px', background: 'color-mix(in srgb, var(--signal) 20%, transparent)', display: 'inline-flex' }}>
+                            <FileText size={24} style={{ color: 'var(--signal-text)' }} />
                         </div>
                         <h3 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>Diritti dei Passeggeri e Rimborsi</h3>
                     </div>
@@ -43,11 +43,11 @@ export default function SupportGuidePage() {
                         In caso di cancellazione o ritardo prolungato causato da uno sciopero proclamato regolarmente:
                     </p>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
-                        <div style={{ padding: '14px', borderRadius: '8px', background: 'rgba(128,128,128,0.06)', border: '1px solid var(--border)' }}>
+                        <div style={{ padding: '14px', borderRadius: '8px', background: 'var(--page)', border: '1px solid var(--border)' }}>
                             <strong style={{ fontSize: '14px', display: 'block', marginBottom: '6px' }}>Treni & Bus</strong>
                             <span style={{ fontSize: '13px', opacity: 0.8, lineHeight: '1.4' }}>Hai diritto al rimborso integrale del biglietto o alla riprotezione sul primo treno utile disponibile.</span>
                         </div>
-                        <div style={{ padding: '14px', borderRadius: '8px', background: 'rgba(128,128,128,0.06)', border: '1px solid var(--border)' }}>
+                        <div style={{ padding: '14px', borderRadius: '8px', background: 'var(--page)', border: '1px solid var(--border)' }}>
                             <strong style={{ fontSize: '14px', display: 'block', marginBottom: '6px' }}>Voli Aerei</strong>
                             <span style={{ fontSize: '13px', opacity: 0.8, lineHeight: '1.4' }}>La compagnia aerea è tenuta a offrire l'assistenza (pasti e bevande), il rimborso o un volo alternativo, sebbene lo sciopero sia considerato "circostanza eccezionale".</span>
                         </div>
@@ -57,21 +57,21 @@ export default function SupportGuidePage() {
                 {/* Card 3: L'Affidabilità delle Segnalazioni */}
                 <div className="strike-card" style={{ padding: '24px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-                        <div style={{ padding: '10px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.1)', display: 'inline-flex' }}>
-                            <CheckCircle size={24} style={{ color: '#10b981' }} />
+                        <div style={{ padding: '10px', borderRadius: '10px', background: 'color-mix(in srgb, var(--signal) 20%, transparent)', display: 'inline-flex' }}>
+                            <CheckCircle size={24} style={{ color: 'var(--signal-text)' }} />
                         </div>
                         <h3 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>L'Affidabilità delle Segnalazioni</h3>
                     </div>
                     <p style={{ fontSize: '14px', lineHeight: '1.6', opacity: 0.9, margin: 0 }}>
-                        Tutti i dati visualizzati su <strong>ScioperiFacili</strong> provengono dalla Commissione di Garanzia dell'attuazione della legge sullo sciopero nei servizi pubblici essenziali e dai canali ufficiali delle aziende di trasporto. Gli utenti registrati possono inoltre validare l'accuratezza delle fonti in tempo reale direttamente dalla schermata principale.
+                        Gli scioperi di <strong>ScioperiFacili</strong> arrivano dall'elenco ufficiale dell'Osservatorio sui conflitti sindacali del Ministero dei Trasporti, dove ogni sciopero va comunicato con almeno 10 giorni di preavviso. Gli avvisi delle aziende di trasporto e le notizie dei giornali servono come conferma: quando una notizia non trova riscontro nell'elenco del Ministero, lo sciopero compare come "da verificare". Gli utenti registrati possono confermare l'affidabilità di ogni fonte dalla scheda dello sciopero.
                     </p>
                 </div>
 
                 {/* Card 4: Link Ufficiali e Portali di Riferimento */}
                 <div className="strike-card" style={{ padding: '24px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-                        <div style={{ padding: '10px', borderRadius: '10px', background: 'rgba(168, 85, 247, 0.1)', display: 'inline-flex' }}>
-                            <Globe size={24} style={{ color: '#a855f7' }} />
+                        <div style={{ padding: '10px', borderRadius: '10px', background: 'color-mix(in srgb, var(--signal) 20%, transparent)', display: 'inline-flex' }}>
+                            <Globe size={24} style={{ color: 'var(--signal-text)' }} />
                         </div>
                         <h3 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>Link Ufficiali e Fonti di Riferimento</h3>
                     </div>
@@ -84,7 +84,7 @@ export default function SupportGuidePage() {
                             href="https://www.cgsiglio.it"
                             target="_blank"
                             rel="noreferrer"
-                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'between', padding: '12px 16px', borderRadius: '8px', background: 'rgba(128,128,128,0.06)', border: '1px solid var(--border)', color: 'inherit', textDecoration: 'none', transition: 'background 0.2s' }}
+                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderRadius: '8px', background: 'var(--page)', border: '1px solid var(--border)', color: 'inherit', textDecoration: 'none', transition: 'background 0.2s' }}
                         >
                             <div style={{ display: 'flex', flexDirection: 'column' }}>
                                 <span style={{ fontSize: '14px', fontWeight: '600' }}>Commissione di Garanzia Scioperi</span>
@@ -97,7 +97,7 @@ export default function SupportGuidePage() {
                             href="https://www.mit.gov.it"
                             target="_blank"
                             rel="noreferrer"
-                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'between', padding: '12px 16px', borderRadius: '8px', background: 'rgba(128,128,128,0.06)', border: '1px solid var(--border)', color: 'inherit', textDecoration: 'none' }}
+                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderRadius: '8px', background: 'var(--page)', border: '1px solid var(--border)', color: 'inherit', textDecoration: 'none' }}
                         >
                             <div style={{ display: 'flex', flexDirection: 'column' }}>
                                 <span style={{ fontSize: '14px', fontWeight: '600' }}>Ministero delle Infrastrutture e dei Trasporti</span>
@@ -110,7 +110,7 @@ export default function SupportGuidePage() {
                             href="https://www.enac.gov.it"
                             target="_blank"
                             rel="noreferrer"
-                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'between', padding: '12px 16px', borderRadius: '8px', background: 'rgba(128,128,128,0.06)', border: '1px solid var(--border)', color: 'inherit', textDecoration: 'none' }}
+                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderRadius: '8px', background: 'var(--page)', border: '1px solid var(--border)', color: 'inherit', textDecoration: 'none' }}
                         >
                             <div style={{ display: 'flex', flexDirection: 'column' }}>
                                 <span style={{ fontSize: '14px', fontWeight: '600' }}>ENAC (Ente Nazionale Aviazione Civile)</span>

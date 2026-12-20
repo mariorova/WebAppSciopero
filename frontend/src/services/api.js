@@ -112,3 +112,14 @@ export function oauthLoginUrl(provider) {
     // provider: 'google' oppure 'meta'
     return `${API_URL}/api/auth/${provider}/login`;
 }
+
+
+// --- Fermate vicine (il backend interroga Transitous e restituisce solo le più vicine) ---
+export async function getNearbyStops(lat, lon) {
+    const response = await fetch(`${API_URL}/api/fermate?lat=${lat}&lon=${lon}`);
+    if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.detail || `Errore HTTP: ${response.status}`);
+    }
+    return response.json();
+}

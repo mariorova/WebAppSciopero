@@ -113,21 +113,34 @@ def _news_items(s: Strike) -> list[dict]:
     return items
 
 
-def _same_place(a: str, b: str) -> bool:
-    a, b = a.lower(), b.lower()
-    return a == b or "nazionale" in (a, b) or a in b or b in a
+BROAD_SECTORS = {"sciopero generale", "plurisettoriale"}
+
+
+def _same_place(news: dict, official: dict) -> bool:
+    """La notizia riguarda un luogo coperto dallo sciopero ufficiale (o lo sciopero è nazionale)."""
+    n = news["citta"].lower()
+    places = {p.lower() for p in (official["citta"], official.get("provincia"), official.get("regione")) if p}
+    return "nazionale" in places or n in places or any(n in p or p in n for p in places if len(p) > 3)
+
+
+def _covers_day(official: dict, day) -> bool:
+    return official["data_inizio_dt"].date() <= day <= official["data_fine_dt"].date()
 
 
 def _matches(news: dict, official: dict) -> bool:
-    if news["data_inizio_dt"].date() != official["data_inizio_dt"].date():
+    """Una notizia conferma uno sciopero se cade nello stesso giorno, nello stesso luogo e nello stesso settore."""
+    if not _covers_day(official, news["data_inizio_dt"].date()):
         return False
     if news["entity"] and news["entity"] == official["entity"]:
-        return _same_place(news["citta"], official["citta"])
-    return (
-        news["citta"].lower() != "nazionale"
-        and news["citta"].lower() == official["citta"].lower()
-        and news["settore"].lower() == official["settore"].lower()
-    )
+        return _same_place(news, official)
+    sectors = {news["settore"].lower(), official["settore"].lower()}
+    sector_ok = len(sectors) == 1 or bool(sectors & BROAD_SECTORS)
+    if not sector_ok:
+        return False
+    # una notizia "nazionale" generica conferma solo uno sciopero nazionale
+    if news["citta"].lower() == "nazionale":
+        return official["citta"].lower() == "nazionale"
+    return _same_place(news, official)
 
 
 def _add_sources(target: dict, refs: list[dict]) -> None:

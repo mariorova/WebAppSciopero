@@ -82,10 +82,23 @@ FONTI E SPIDER:
 - Fonte principale: portale del MIT (https://scioperi.mit.gov.it/scioperi), letto con una semplice richiesta HTTP
   (backend/scraper/mit.py). Se la tabella non risponde si usa il feed RSS https://scioperi.mit.gov.it/feed.
   Ogni sciopero salva orari, regione, provincia, azienda, sindacati, modalità e rilevanza.
+- Aziende di trasporto (backend/scraper/companies.py), lette con semplici richieste HTTP:
+  - Roma Servizi per la Mobilità (rete ATAC): API WordPress https://romamobilita.it/wp-json/wp/v2/infomobilita
+    (il sito di ATAC ha una protezione anti-bot, quindi non viene letto direttamente)
+  - GTT Torino: canale Telegram pubblico degli avvisi, anteprima web https://t.me/s/gttavvisi
+  - Trenitalia: pagina Notizie Infomobilità
+  Gli avvisi che smentiscono ("GTT non è coinvolta...") vengono scartati.
+- ANM Napoli: sito generato via JavaScript, letto con Playwright insieme alle fonti qui sotto.
 - Fonti secondarie (ATM, Trenord, Sky TG24, Leggo): servono Playwright e il suo browser
   (`playwright install chromium`). Se mancano, lo spider salva comunque i dati del MIT e il log risulta PARTIAL.
 - Le notizie che corrispondono a uno sciopero MIT diventano una conferma; le altre compaiono come "da verificare".
 - Lo spider gira all'avvio del backend e poi ogni 2 ore. Esito in http://localhost:8000/api/logs
+
+FERMATE VICINE E METEO (home):
+- GET /api/fermate?lat=..&lon=.. restituisce le stazioni e fermate più vicine per ogni mezzo entro 10 km.
+  Fonte: Transitous (https://transitous.org), dati GTFS ufficiali delle aziende. Cache di 24 ore per zona.
+- Il meteo arriva da Open-Meteo (https://open-meteo.com), chiamato direttamente dal browser.
+  Entrambi i servizi sono gratuiti e non richiedono chiavi.
 
 CONFIGURAZIONE:
 Copia backend/.env.example in backend/.env e compila i valori.

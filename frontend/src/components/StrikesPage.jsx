@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import Board, { FlapText } from './Board';
-import { SECTORS, REGIONS } from '../lib/strikes';
+import { X } from 'lucide-react';
+import { SECTORS, REGIONS, longDate, startOfDay } from '../lib/strikes';
 
-export default function StrikesPage({ strikes, loading, onOpen, initialSector = '' }) {
+export default function StrikesPage({ strikes, loading, onOpen, initialSector = '', initialDay = null }) {
   const [place, setPlace] = useState('');
   const [sector, setSector] = useState(initialSector);
   const [query, setQuery] = useState('');
   const [officialOnly, setOfficialOnly] = useState(false);
+  const [day, setDay] = useState(initialDay); // 'AAAA-MM-GG' scelto dalla fascia delle 8 settimane
 
   const places = useMemo(() => {
     const set = new Set(REGIONS);
@@ -19,7 +21,13 @@ export default function StrikesPage({ strikes, loading, onOpen, initialSector = 
 
   const presentSectors = SECTORS.filter((s) => strikes.some((x) => x.settore === s.value));
 
+  const dayDate = day ? new Date(`${day}T12:00:00`) : null;
+
   const filtered = strikes.filter((s) => {
+    if (dayDate) {
+      const t = dayDate.getTime();
+      if (t < startOfDay(s.data_inizio).getTime() || t > startOfDay(s.data_fine).getTime() + 86399999) return false;
+    }
     if (place) {
       const where = [s.citta, s.provincia, s.regione].filter(Boolean).join(' ').toLowerCase();
       // Gli scioperi nazionali riguardano anche la località cercata
@@ -39,8 +47,9 @@ export default function StrikesPage({ strikes, loading, onOpen, initialSector = 
     setSector('');
     setQuery('');
     setOfficialOnly(false);
+    setDay(null);
   };
-  const hasFilters = place || sector || query || officialOnly;
+  const hasFilters = place || sector || query || officialOnly || day;
 
   return (
     <div className="page">
@@ -71,6 +80,15 @@ export default function StrikesPage({ strikes, loading, onOpen, initialSector = 
           <input type="checkbox" checked={officialOnly} onChange={(e) => setOfficialOnly(e.target.checked)} />
           <span>Solo confermati dal Ministero</span>
         </label>
+
+        {dayDate && (
+          <div className="day-filter">
+            <span>Solo {longDate(dayDate.toISOString())}</span>
+            <button type="button" onClick={() => setDay(null)} aria-label="Togli il filtro sul giorno">
+              <X size={15} />
+            </button>
+          </div>
+        )}
 
         <fieldset className="chips">
           <legend>Mezzo</legend>

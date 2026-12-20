@@ -9,6 +9,7 @@ from database import SessionLocal
 from playwright.async_api import async_playwright
 import asyncio
 from scraper.mit import fetch_mit_strikes
+from scraper import companies
 
 MESI_IT = {
     "gennaio": 1, "febbraio": 2, "marzo": 3, "aprile": 4,
@@ -508,6 +509,7 @@ async def run_spider():
     db.refresh(log_entry)
 
     mit_list, atm_list, trenord_list, sky_list, leggo_list = [], [], [], [], []
+    roma_list, gtt_list, trenitalia_list, anm_list = [], [], [], []
     now_threshold = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
     errors: list[str] = []
 
@@ -520,14 +522,29 @@ async def run_spider():
             errors.append(f"MIT: {e}")
             print(f"Errore MIT: {e}")
 
-        # 2-5. Fonti secondarie (servono Playwright e i suoi browser: `playwright install chromium`)
+        # Aziende di trasporto lette con semplici richieste HTTP (non serve Playwright)
+        for label, fetcher, target in [
+            ("Roma Mobilità", companies.fetch_romamobilita, roma_list),
+            ("GTT", companies.fetch_gtt, gtt_list),
+            ("Trenitalia", companies.fetch_trenitalia, trenitalia_list),
+        ]:
+            try:
+                found = await asyncio.to_thread(fetcher)
+                target.extend(it for it in found if it['end_time'] >= now_threshold)
+                print(f"[{label.upper()}] Avvisi di sciopero trovati: {len(found)}, futuri: {len(target)}")
+            except Exception as e:
+                errors.append(f"{label}: {e}")
+                print(f"Errore {label}: {e}")
+
+        # Fonti secondarie (servono Playwright e i suoi browser: `playwright install chromium`)
         try:
-            await _scrape_secondary_sources(atm_list, trenord_list, sky_list, leggo_list, now_threshold)
+            await _scrape_secondary_sources(atm_list, trenord_list, sky_list, leggo_list, anm_list, now_threshold)
         except Exception as e:
             errors.append(f"Fonti secondarie (Playwright): {e}")
             print(f"Errore fonti secondarie: {e}")
 
-        total_saved = save_results(db, [mit_list, atm_list, trenord_list, sky_list, leggo_list])
+        total_saved = save_results(db, [mit_list, atm_list, trenord_list, sky_list, leggo_list,
+                                        roma_list, gtt_list, trenitalia_list, anm_list])
 
         log_entry.end_time = datetime.now()
         if errors and not mit_list:
@@ -540,7 +557,8 @@ async def run_spider():
         log_entry.error_message = "\n".join(errors) or None
         db.commit()
         print(f"--- SPIDER COMPLETATO ({log_entry.status}): MIT {len(mit_list)}, ATM {len(atm_list)}, "
-              f"Trenord {len(trenord_list)}, Sky {len(sky_list)}, Leggo {len(leggo_list)}, nuovi {total_saved} ---")
+              f"Trenord {len(trenord_list)}, Sky {len(sky_list)}, Leggo {len(leggo_list)}, Roma {len(roma_list)}, "
+              f"GTT {len(gtt_list)}, Trenitalia {len(trenitalia_list)}, ANM {len(anm_list)}, nuovi {total_saved} ---")
         if log_entry.status == "FAILED":
             raise RuntimeError("; ".join(errors))
 
@@ -556,7 +574,7 @@ async def run_spider():
         db.close()
 
 
-async def _scrape_secondary_sources(atm_list, trenord_list, sky_list, leggo_list, now_threshold):
+async def _scrape_secondary_sources(atm_list, trenord_list, sky_list, leggo_list, anm_list, now_threshold):
     """ATM, Trenord, Sky TG24 e Leggo: siti dinamici letti con Playwright."""
     async with async_playwright() as p:
         browser = await p.chromium.launch(
@@ -671,5 +689,13 @@ async def _scrape_secondary_sources(atm_list, trenord_list, sky_list, leggo_list
             print(f"[LEGGO.IT] Scioperi estratti: {len(leggo_list)}")
         except Exception as e:
             print(f"Errore Leggo.it: {e}")
+
+        # ANM NAPOLI (sito Salesforce generato via JavaScript)
+        try:
+            anm_found = await companies.fetch_anm(page)
+            anm_list.extend(it for it in anm_found if it['end_time'] >= now_threshold)
+            print(f"[ANM] Avvisi di sciopero trovati: {len(anm_found)}, futuri: {len(anm_list)}")
+        except Exception as e:
+            print(f"Errore ANM: {e}")
 
         await browser.close()

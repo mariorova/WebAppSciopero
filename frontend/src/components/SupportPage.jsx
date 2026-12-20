@@ -10,11 +10,11 @@ export default function SupportPage() {
     const faqs = [
         {
             q: "Da dove provengono i dati sugli scioperi?",
-            a: "I dati vengono sincronizzati regolarmente dai database ufficiali e dalle fonti autorizzate dei trasporti (come ATM, Trenitalia e Commissione di Garanzia Scioperi)."
+            a: "Ogni 2 ore leggiamo l'elenco ufficiale degli scioperi del Ministero dei Trasporti e lo confrontiamo con gli avvisi delle aziende (ATM, Trenord, Roma Mobilità per la rete ATAC, GTT, ANM e Trenitalia) e con le notizie dei giornali."
         },
         {
             q: "Come posso filtrare gli scioperi per la mia città?",
-            a: "Vai nella sezione 'Scioperi' dal menu in alto e digita il nome della tua città o seleziona il settore di tuo interesse nell'apposita barra dei filtri."
+            a: "Apri 'Tutti gli scioperi' dal menu in alto e scrivi la tua città o regione, oppure scegli il mezzo che usi. In alternativa tocca la tua regione nella mappa."
         },
         {
             q: "Il servizio di notifica e avvisi è gratuito?",

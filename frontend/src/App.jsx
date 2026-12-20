@@ -38,6 +38,7 @@ function App() {
 
   const [activeTab, setActiveTab] = useState('home');
   const [mapRegion, setMapRegion] = useState(null);
+  const [listDay, setListDay] = useState(null);
   const [selectedStrike, setSelectedStrike] = useState(null);
 
   const [isDarkMode, setIsDarkMode] = useState(initialDarkMode);
@@ -99,8 +100,10 @@ function App() {
     return () => clearInterval(t);
   }, [loadStrikes]);
 
-  const goTo = (tab, region = null) => {
-    setMapRegion(region);
+  // opts: { region } per la mappa, { day: 'AAAA-MM-GG' } per l'elenco
+  const goTo = (tab, opts = {}) => {
+    setMapRegion(opts.region || null);
+    setListDay(opts.day || null);
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -151,9 +154,9 @@ function App() {
         selectedCities={selectedCities}
       />
 
-      <main id="contenuto" className="main">
+      <main id="contenuto" className={`main ${activeTab === 'home' ? 'main--wide' : ''}`}>
         {activeTab === 'home' && <HomePage {...pageProps} goTo={goTo} />}
-        {activeTab === 'scioperi' && <StrikesPage {...pageProps} />}
+        {activeTab === 'scioperi' && <StrikesPage key={listDay || 'tutti'} {...pageProps} initialDay={listDay} />}
         {activeTab === 'mappa' && <MapPage key={mapRegion || 'italia'} {...pageProps} initialRegion={mapRegion} />}
         {activeTab === 'guide' && <div className="page legacy-page"><SupportGuidePage /></div>}
         {activeTab === 'supporto' && <div className="page legacy-page"><SupportPage /></div>}

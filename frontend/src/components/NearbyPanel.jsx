@@ -1,0 +1,189 @@
+import { useCallback, useEffect, useState } from 'react';
+import { TrainFront, TrainFrontTunnel, TramFront, Bus, Ship, CableCar, Plane, Navigation, LocateFixed, RefreshCw } from 'lucide-react';
+import { FlapText } from './Board';
+import { getNearbyStops } from '../services/api';
+import { regionOf, isNational } from '../lib/strikes';
+
+const MODE_ICONS = {
+  treno: TrainFront,
+  metro: TrainFrontTunnel,
+  tram: TramFront,
+  bus: Bus,
+  nave: Ship,
+  funicolare: CableCar,
+  aereo: Plane,
+};
+
+const km = (d) => `${d.toLocaleString('it-IT', { minimumFractionDigits: d < 10 ? 1 : 0, maximumFractionDigits: d < 1 ? 2 : 1 })} km`;
+
+/** Link di Google Maps che apre la navigazione verso la fermata: a piedi se è vicina. */
+function mapsLink(stop) {
+  const params = new URLSearchParams({
+    api: '1',
+    destination: `${stop.lat},${stop.lon}`,
+    travelmode: stop.distance_km <= 2 ? 'walking' : 'transit',
+  });
+  return `https://www.google.com/maps/dir/?${params}`;
+}
+
+/** Scioperi in programma nella zona dell'utente (stessa regione, stessa città o nazionali). */
+function localStrikes(strikes, luogo) {
+  if (!luogo || (!luogo.regione && !luogo.citta)) return [];
+  return strikes.filter((s) => {
+    if (isNational(s)) return true;
+    if (luogo.regione && regionOf(s) === luogo.regione) return true;
+    return luogo.citta && (s.citta || '').toLowerCase() === luogo.citta.toLowerCase();
+  });
+}
+
+export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
+  const [status, setStatus] = useState('idle'); // idle | locating | loading | ready | denied | error
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+
+  const locate = useCallback(() => {
+    if (!('geolocation' in navigator)) {
+      setStatus('error');
+      setError('Questo browser non permette di leggere la posizione.');
+      return;
+    }
+    setStatus('locating');
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        setStatus('loading');
+        try {
+          const result = await getNearbyStops(coords.latitude, coords.longitude);
+          setData(result);
+          setStatus('ready');
+          onPosition?.({ lat: coords.latitude, lon: coords.longitude, luogo: result.luogo });
+        } catch (err) {
+          setError(err.message);
+          setStatus('error');
+        }
+      },
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) {
+          setStatus('denied');
+        } else {
+          setError('Non è stato possibile trovare la tua posizione. Riprova tra poco.');
+          setStatus('error');
+        }
+      },
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 5 * 60 * 1000 },
+    );
+  }, [onPosition]);
+
+  // Se l'utente ha già dato il permesso in passato, cerchiamo subito senza chiedere di nuovo
+  useEffect(() => {
+    if (!navigator.permissions?.query) return;
+    navigator.permissions
+      .query({ name: 'geolocation' })
+      .then((p) => {
+        if (p.state === 'granted') locate();
+      })
+      .catch(() => {});
+  }, [locate]);
+
+  const nearbyStrikes = data ? localStrikes(strikes, data.luogo) : [];
+  const where = data?.luogo ? [data.luogo.citta, data.luogo.regione].filter(Boolean).join(', ') : '';
+
+  return (
+    <section className="side-panel nearby" aria-labelledby="nearby-title">
+      <header className="side-head">
+        <h2 id="nearby-title">Vicino a te</h2>
+        {status === 'ready' && (
+          <button type="button" className="icon-btn icon-btn--small" onClick={locate} aria-label="Aggiorna le fermate vicine">
+            <RefreshCw size={15} />
+          </button>
+        )}
+      </header>
+
+      {(status === 'idle' || status === 'denied') && (
+        <div className="nearby-intro">
+          <p>
+            Condividi la tua posizione per vedere stazioni e fermate di treni, metro, tram, bus e traghetti
+            entro 10 km, con la distanza e la navigazione su Google Maps.
+          </p>
+          {status === 'denied' && (
+            <p className="nearby-warning" role="alert">
+              Hai negato l’accesso alla posizione. Per attivarlo, tocca l’icona a sinistra dell’indirizzo
+              nella barra del browser e consenti la posizione per questo sito.
+            </p>
+          )}
+          <button type="button" className="btn btn--primary btn--block" onClick={locate}>
+            <LocateFixed size={17} aria-hidden="true" /> Usa la mia posizione
+          </button>
+          <p className="fine-print">La posizione serve solo a cercare le fermate e non viene salvata.</p>
+        </div>
+      )}
+
+      {(status === 'locating' || status === 'loading') && (
+        <div className="nearby-loading" aria-live="polite">
+          <FlapText text={status === 'locating' ? 'POSIZIONE' : 'RICERCA'} />
+          <p>{status === 'locating' ? 'Sto leggendo la tua posizione…' : 'Cerco le fermate entro 10 km…'}</p>
+        </div>
+      )}
+
+      {status === 'error' && (
+        <div className="nearby-intro">
+          <p className="nearby-warning" role="alert">{error}</p>
+          <button type="button" className="btn btn--block" onClick={locate}>Riprova</button>
+        </div>
+      )}
+
+      {status === 'ready' && data && (
+        <>
+          {where && (
+            <div className="nearby-place">
+              <p>Sei a <strong>{where}</strong></p>
+              {data.luogo?.regione && (
+                <button type="button" className="text-btn" onClick={() => onOpenRegion(data.luogo.regione)}>
+                  {nearbyStrikes.length === 0
+                    ? 'Nessuno sciopero in programma qui'
+                    : `${nearbyStrikes.length} ${nearbyStrikes.length === 1 ? 'sciopero' : 'scioperi'} in programma qui`}
+                </button>
+              )}
+            </div>
+          )}
+
+          {data.gruppi.length === 0 ? (
+            <p className="fine-print">Nessuna fermata trovata entro 10 km.</p>
+          ) : (
+            <div className="stop-groups">
+              {data.gruppi.map((g) => {
+                const Icon = MODE_ICONS[g.mode] || Bus;
+                return (
+                  <div key={g.mode} className="stop-group">
+                    <h3>
+                      <span className="pictogram" aria-hidden="true"><Icon size={15} strokeWidth={2.2} /></span>
+                      {g.label}
+                    </h3>
+                    <ul>
+                      {g.stops.map((s) => (
+                        <li key={`${s.name}-${s.lat}`}>
+                          <span className="stop-name">{s.name}</span>
+                          <span className="stop-distance">{km(s.distance_km)}</span>
+                          <a
+                            className="stop-nav"
+                            href={mapsLink(s)}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`Naviga verso ${s.name} con Google Maps`}
+                            title="Naviga con Google Maps"
+                          >
+                            <Navigation size={15} aria-hidden="true" />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <p className="fine-print">Fermate dagli orari ufficiali delle aziende, tramite Transitous.</p>
+        </>
+      )}
+    </section>
+  );
+}

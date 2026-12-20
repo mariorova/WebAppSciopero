@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import SectorIcon from './SectorIcon';
 import { boardDate, boardWeekday, boardStatus, clock, placeLabel, sectorBoardLabel, timeWindow } from '../lib/strikes';
 
 /** Testo a palette: ogni carattere è una tessera del tabellone. */
@@ -48,8 +49,12 @@ function BoardRow({ strike, index, onOpen }) {
         <span className="col col-place">
           <FlapText text={placeLabel(strike)} length={13} delay={delay + 120} />
         </span>
-        <span className="col col-sector">{sectorBoardLabel(strike.settore)}</span>
+        <span className="col col-sector">
+          <SectorIcon sector={strike.settore} />
+          {sectorBoardLabel(strike.settore)}
+        </span>
         <span className="col col-company">
+          <span className="company-icon"><SectorIcon sector={strike.settore} size={13} /></span>
           {strike.azienda || strike.descrizione_sintetica}
           {!strike.ufficiale && <span className="unverified">da verificare</span>}
         </span>
@@ -63,12 +68,37 @@ function BoardRow({ strike, index, onOpen }) {
 }
 
 /**
+ * Striscia "Avviso ai viaggiatori" che scorre in fondo al tabellone, come nelle stazioni.
+ * Con "riduci movimento" attivo resta ferma e mostra il primo avviso.
+ */
+export function Ticker({ strikes }) {
+  if (!strikes.length) return null;
+  const messages = strikes.slice(0, 8).map(
+    (s) => `${boardDate(s.data_inizio)} ${placeLabel(s)}: ${sectorBoardLabel(s.settore)} ${s.azienda || ''} ${timeWindow(s).toUpperCase()}`.replace(/\s+/g, ' '),
+  );
+  const text = messages.join('   \u25A0   ');
+  // velocità costante: ~7 caratteri al secondo
+  const duration = Math.max(30, Math.round(text.length / 7));
+  return (
+    <div className="ticker" role="note" aria-label={`Avviso ai viaggiatori. ${messages.join('. ')}`}>
+      <span className="ticker-label" aria-hidden="true">Avviso ai viaggiatori</span>
+      <div className="ticker-window" aria-hidden="true">
+        <div className="ticker-track" style={{ '--ticker-duration': `${duration}s` }}>
+          <span>{text}</span>
+          <span>{text}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Tabellone degli scioperi.
  * - strikes: elenco già ordinato
  * - title: titolo a sinistra (es. "Prossimi scioperi")
  * - empty: contenuto da mostrare se l'elenco è vuoto
  */
-export default function Board({ strikes, title, subtitle, onOpen, empty, footer, loading }) {
+export default function Board({ strikes, title, subtitle, onOpen, empty, footer, loading, ticker }) {
   return (
     <section className="board" aria-label={title}>
       <header className="board-head">
@@ -103,6 +133,7 @@ export default function Board({ strikes, title, subtitle, onOpen, empty, footer,
       )}
 
       {footer && <footer className="board-foot">{footer}</footer>}
+      {ticker && !loading && <Ticker strikes={ticker} />}
     </section>
   );
 }
