@@ -31,7 +31,12 @@ class Strike(Base):
     notes = Column(String, nullable=True)
     mit_sector = Column(String, nullable=True)                  # Settore originale del MIT
     has_time = Column(Boolean, nullable=True, default=False)    # True se start/end hanno una fascia oraria precisa
-    proclaimed_on = Column(DateTime, nullable=True)               # Dati strutturati in JSON per la mappa delle linee[cite: 4]
+    proclaimed_on = Column(DateTime, nullable=True)             # Data di proclamazione (MIT)
+    # "programmato" oppure "revocato" (il MIT include revoche, sospensioni e differimenti)
+    status = Column(String, nullable=True, default="programmato")
+    # Avvisi delle aziende: quando sono stati pubblicati e dove leggerli
+    published_at = Column(DateTime, nullable=True)
+    link = Column(String, nullable=True)
     
     source_id = Column(Integer, ForeignKey("sources.id"), nullable=False, default=1)
     source = relationship("Source", back_populates="strikes")

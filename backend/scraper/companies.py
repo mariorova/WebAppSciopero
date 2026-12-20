@@ -149,9 +149,11 @@ def parse_strike_window(text: str, reference: datetime) -> tuple[datetime, datet
     return day, day.replace(hour=23, minute=59), False
 
 
-def _item(*, source, url, city, sector, text, window, company):
+def _item(*, source, url, city, sector, text, window, company, published=None, link=None):
     start, end, has_time = window
     return {
+        "published_at": published,
+        "link": link or url,
         "city": city,
         "sector": sector,
         "description": text[:600],
@@ -217,6 +219,7 @@ def parse_romamobilita(posts: list[dict]) -> list[dict]:
         items.append(_item(
             source=ROMA_SOURCE, url=ROMA_API, city="Roma", sector=_roma_sector(f"{title} {body}"),
             text=f"{title}. {body}", window=window, company="ATAC E LINEE BUS DI ROMA",
+            published=published.replace(tzinfo=None), link=link or None,
         ))
     return items
 
@@ -253,6 +256,7 @@ def parse_gtt_telegram(html: str) -> list[dict]:
             published = datetime.fromisoformat(time_el["datetime"]).replace(tzinfo=None) + timedelta(hours=1)
         except ValueError:
             continue
+        link_el = msg.select_one("a.tgme_widget_message_date[href]")
         window = parse_strike_window(text, published)
         if not window:
             # "Sciopero nazionale di 24 ore. Nella giornata è previsto..." pubblicato il giorno stesso
@@ -260,6 +264,7 @@ def parse_gtt_telegram(html: str) -> list[dict]:
                       published.replace(hour=23, minute=59, second=0, microsecond=0), False)
         items.append(_item(
             source=GTT_SOURCE, url=GTT_URL, city="Torino", sector="TPL", text=text, window=window, company="GTT",
+            published=published, link=link_el["href"] if link_el else None,
         ))
     return items
 
@@ -309,7 +314,7 @@ def parse_trenitalia(html: str, today: datetime | None = None) -> list[dict]:
         region = REGION_LABELS.get(region_key.lower().replace(" ", ""))
         items.append(_item(
             source=TRENITALIA_SOURCE, url=TRENITALIA_URL, city=region or "Nazionale", sector="Ferroviario",
-            text=f"{title}. {body}", window=window, company="TRENITALIA",
+            text=f"{title}. {body}", window=window, company="TRENITALIA", published=published,
         ))
     return items
 
@@ -341,7 +346,7 @@ def parse_anm_rows(rows: list[tuple[str, str, str]]) -> list[dict]:
             continue
         items.append(_item(
             source=ANM_SOURCE, url=ANM_URL, city="Napoli", sector="TPL", text=title, window=window,
-            company="ANM DI NAPOLI",
+            company="ANM DI NAPOLI", published=published,
         ))
     return items
 
@@ -392,7 +397,8 @@ def parse_atm_notices(notices: list[str], today: datetime | None = None) -> list
         if not window:
             continue
         items.append(_item(source=ATM_SOURCE, url=ATM_URL, city="Milano", sector="TPL",
-                           text=f"ATM Milano: {text}", window=window, company="ATM MILANO"))
+                           text=f"ATM Milano: {text}", window=window, company="ATM MILANO",
+                           published=reference if m else None))
     return items
 
 

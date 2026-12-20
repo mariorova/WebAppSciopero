@@ -1,5 +1,5 @@
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
@@ -11,6 +11,7 @@ from security import require_admin
 from scraper.scheduler import run_spider_safely
 from scraper.mit import SOURCE_NAME as MIT_SOURCE_NAME
 from scraper.common import region_of, smart_truncate
+from guarantees import guarantees_for
 
 router = APIRouter(prefix="", tags=["Scioperi"])
 
@@ -56,14 +57,29 @@ def _base_item(s: Strike, **overrides) -> dict:
         "fonti": [_source_ref(s)] if s.source else [],
         "ufficiale": bool(s.source and s.source.name == MIT_SOURCE_NAME),
         "entity": extract_entity_key(f"{s.company or ''} {s.description or ''}"),
+        "revocato": (s.status or "") == "revocato",
+        "aggiornamenti": [],
     }
     item.update(overrides)
     return item
 
 
+def _update_of(s: Strike) -> dict:
+    """Un avviso di un'azienda, mostrato nella cronologia della scheda dello sciopero."""
+    return {
+        "id": s.id,
+        "fonte": s.source.name if s.source else "",
+        "testo": smart_truncate(s.description or "", 320),
+        "pubblicato": s.published_at.isoformat() if s.published_at else None,
+        "link": s.link or (s.source.url if s.source else None),
+    }
+
+
 def _news_items(s: Strike) -> list[dict]:
     """Avvisi delle aziende di trasporto: ogni record è già un singolo sciopero con date e luogo."""
-    return [_base_item(s)]
+    item = _base_item(s)
+    item["aggiornamenti"] = [_update_of(s)]
+    return [item]
 
 
 BROAD_SECTORS = {"sciopero generale", "plurisettoriale"}
@@ -117,13 +133,17 @@ def build_strike_list(strikes: list[Strike]) -> list[dict]:
 
     unmatched: list[dict] = []
     for item in news:
-        target = next((o for o in official if _matches(item, o)), None)
+        # se più righe MIT corrispondono, preferisce quella ancora in programma
+        candidates = [o for o in official if _matches(item, o)]
+        target = next((o for o in candidates if not o["revocato"]), candidates[0] if candidates else None)
         if target:
             _add_sources(target, item["fonti"])
+            target["aggiornamenti"] += item["aggiornamenti"]
             continue
         dup = next((u for u in unmatched if _matches(item, u) or _matches(u, item)), None)
         if dup:
             _add_sources(dup, item["fonti"])
+            dup["aggiornamenti"] += item["aggiornamenti"]
             if len(item["descrizione"]) > len(dup["descrizione"]):
                 dup["descrizione"] = item["descrizione"]
         else:
@@ -140,8 +160,33 @@ def _status(start: datetime, end: datetime, now: datetime) -> str:
     return "concluso"
 
 
+def _sorted_updates(updates: list[dict]) -> list[dict]:
+    """Cronologia degli avvisi, dal più recente; senza doppioni (stesso testo da due giri diversi)."""
+    seen, out = set(), []
+    for u in sorted(updates, key=lambda u: u["pubblicato"] or "", reverse=True):
+        key = u["testo"].lower()[:120]
+        if key not in seen:
+            seen.add(key)
+            out.append(u)
+    return out[:10]
+
+
+def _is_live(item: dict, updates: list[dict], now: datetime) -> bool:
+    """C'è un avviso pubblicato nel giorno dello sciopero (o la sera prima) mentre è in corso o imminente."""
+    start, end = item["data_inizio_dt"], item["data_fine_dt"]
+    if item["revocato"] or now > end or now < start - timedelta(hours=18):
+        return False
+    for u in updates:
+        if u["pubblicato"]:
+            published = datetime.fromisoformat(u["pubblicato"])
+            if published >= start - timedelta(hours=18) and published.time() != datetime.min.time():
+                return True
+    return False
+
+
 def serialize(item: dict, now: datetime) -> dict:
     start, end = item["data_inizio_dt"], item["data_fine_dt"]
+    updates = _sorted_updates(item["aggiornamenti"])
     return {
         "id_sciopero": item["id_sciopero"],
         "citta": item["citta"],
@@ -163,6 +208,12 @@ def serialize(item: dict, now: datetime) -> dict:
         "fonti": item["fonti"],  # [{id, nome}] per votare l'affidabilità di ciascuna fonte
         "scioperoLNK": f"/api/scioperi/{item['id_sciopero']}",
         "stato": _status(start, end, now),
+        # REVOCATO: il MIT lo segna come revocato, sospeso o differito; resta visibile fino alla data
+        "revocato": item["revocato"],
+        "aggiornamenti": updates,
+        "ultimo_aggiornamento": next((u["pubblicato"] for u in updates if u["pubblicato"]), None),
+        "in_diretta": _is_live(item, updates, now),
+        "fasce_garanzia": guarantees_for(item),
     }
 
 
@@ -173,6 +224,7 @@ def get_scioperi(
     attivi_ora: Optional[bool] = Query(False, description="Solo gli scioperi in corso adesso"),
     solo_futuri: Optional[bool] = Query(False, description="Solo gli scioperi in programma"),
     solo_ufficiali: Optional[bool] = Query(False, description="Solo gli scioperi confermati dal MIT"),
+    includi_revocati: Optional[bool] = Query(True, description="Mostra anche gli scioperi revocati non ancora passati"),
     page: int = Query(0, ge=0),
     size: int = Query(200, ge=1, le=500),
     db: Session = Depends(get_db),
@@ -196,6 +248,8 @@ def get_scioperi(
         if solo_futuri and row["stato"] != "in_programma":
             continue
         if solo_ufficiali and not row["ufficiale"]:
+            continue
+        if not includi_revocati and row["revocato"]:
             continue
         results.append(row)
 
@@ -228,10 +282,14 @@ async def trigger_spider_manually():
 @router.get("/{id}", status_code=status.HTTP_200_OK)
 def get_sciopero_detail(id: int, db: Session = Depends(get_db)):
     """Dettaglio pubblico di uno sciopero, nello stesso formato dell'elenco."""
-    strike = db.query(Strike).options(joinedload(Strike.source)).filter(Strike.id == id).first()
-    if not strike:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sciopero non trovato")
-    items = build_strike_list([strike])
-    if not items:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sciopero non trovato")
-    return serialize(items[0], datetime.now())
+    # Si costruisce l'elenco completo perché la scheda mostra anche le conferme e gli avvisi
+    # delle aziende agganciati a questo sciopero.
+    strikes = db.query(Strike).options(joinedload(Strike.source)).all()
+    for item in build_strike_list(strikes):
+        if item["id_sciopero"] == id:
+            return serialize(item, datetime.now())
+    # un avviso agganciato a uno sciopero ufficiale: si mostra lo sciopero ufficiale
+    for item in build_strike_list(strikes):
+        if any(u["id"] == id for u in item["aggiornamenti"]):
+            return serialize(item, datetime.now())
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sciopero non trovato")

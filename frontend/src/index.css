@@ -2545,6 +2545,190 @@ textarea.filter-input {
   }
 }
 
+/* ----- Revocati, fasce garantite e avvisi delle aziende ------------------ */
+.status--revoked {
+  color: var(--board-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+.ticket-status.status--revoked {
+  text-decoration: none;
+}
+.board-row--revoked .col-date,
+.board-row--revoked .col-time,
+.board-row--revoked .col-place,
+.board-row--revoked .col-sector,
+.board-row--revoked .col-company {
+  opacity: 0.45;
+}
+.board-row--revoked .col-place .flaps {
+  text-decoration: line-through;
+}
+.board-row--revoked .col-status {
+  text-decoration: none;
+  color: var(--text);
+}
+.board-row--revoked .col-status::before {
+  content: "";
+  width: 10px;
+  height: 2px;
+  background: currentColor;
+}
+.live-updates {
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--live);
+}
+
+.ticket-revoked {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 16px 26px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--board-line);
+  border-left: 4px solid var(--board-muted);
+  background: var(--board-hover);
+  font-size: 15px;
+}
+.ticket-revoked p {
+  margin: 0;
+}
+.ticket-revoked svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--board-muted);
+}
+
+.ticket-guarantees,
+.ticket-updates {
+  padding: 16px 26px;
+  border-top: 1px dashed var(--board-line);
+}
+.ticket-guarantees h2,
+.ticket-updates h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.ticket-guarantees .ticket-warning {
+  margin: 0;
+}
+.guarantee-intro {
+  margin: 0 0 12px;
+  color: var(--board-muted);
+  font-size: 14px;
+}
+.guarantee-list,
+.updates-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+.guarantee {
+  display: grid;
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 3px solid var(--ok);
+}
+.guarantee-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.guarantee-who span {
+  color: var(--board-muted);
+  font-size: 14px;
+}
+.guarantee-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.slot {
+  padding: 3px 9px;
+  border-radius: 2px;
+  background: linear-gradient(var(--flap-top) 50%, var(--flap-bottom) 50%);
+  box-shadow: inset 0 0 0 1px var(--flap-edge);
+  color: var(--ok);
+  font-family: var(--font-board);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.slot-label {
+  color: var(--board-muted);
+  font-size: 13px;
+  margin-right: 2px;
+}
+.guarantee-slots--other .slot {
+  font-size: 15px;
+}
+.guarantee-note {
+  margin: 0;
+  font-size: 14px;
+}
+.guarantee-more {
+  margin-top: 12px;
+  font-size: 14px;
+}
+.guarantee .text-btn,
+.updates-list .text-btn {
+  justify-self: start;
+  font-size: 14px;
+}
+
+.updates-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--live);
+  font-size: 13px;
+  font-weight: 600;
+}
+.updates-list li {
+  display: grid;
+  gap: 4px;
+  padding-left: 12px;
+  border-left: 2px solid var(--board-line);
+}
+.updates-list li:first-child {
+  border-left-color: var(--signal);
+}
+.update-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--board-muted);
+}
+.update-meta time {
+  font-family: var(--font-board);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--signal-text);
+}
+.update-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
 /* ----- Ritocchi per mobile (in fondo al file: hanno la precedenza) -------- */
 @media (max-width: 760px) {
   .filters {

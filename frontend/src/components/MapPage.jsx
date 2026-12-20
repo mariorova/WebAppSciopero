@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Board, { FlapText } from './Board';
 import ItalyMap from './ItalyMap';
-import { regionOf, isNational } from '../lib/strikes';
+import { activeOnly, regionOf, isNational } from '../lib/strikes';
 import { usePageTitle } from '../lib/prefs';
 
 export default function MapPage({ strikes, loading, onOpen }) {
@@ -28,7 +28,7 @@ export default function MapPage({ strikes, loading, onOpen }) {
 
       <div className="map-layout">
         <div className="map-panel">
-          <ItalyMap strikes={strikes} selected={region} onSelect={setRegion} />
+          <ItalyMap strikes={activeOnly(strikes)} selected={region} onSelect={setRegion} />
           {region && (
             <div className="map-actions">
               <label className="toggle">

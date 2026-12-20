@@ -34,9 +34,9 @@ def fixture_json(name: str):
     return json.loads(fixture_text(name))
 
 
-def mit_html() -> str:
+def mit_html(name: str = "mit_rows.json") -> str:
     """Ricostruisce la tabella del portale MIT dalle righe reali salvate."""
-    rows = fixture_json("mit_rows.json")
+    rows = fixture_json(name)
     trs = "".join(
         '<tr data-bs-toggle="modal" ' + " ".join(f'data-{k}="{html.escape(v)}"' for k, v in r.items()) + "><td>x</td></tr>"
         for r in rows
@@ -54,6 +54,18 @@ class FakeResponse:
 
     def json(self):
         return self._data
+
+
+class MitSession:
+    """Come il portale MIT: con il filtro stato=3 restituisce i revocati, altrimenti l'elenco in programma."""
+
+    def __init__(self):
+        self.calls = []
+
+    def get(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        params = kwargs.get("params") or {}
+        return FakeResponse(mit_html("mit_revoked_rows.json" if params.get("stato") == 3 else "mit_rows.json"))
 
 
 class FakeSession:
@@ -92,3 +104,36 @@ def db(app):
     session = SessionLocal()
     yield session
     session.close()
+
+
+@pytest.fixture()
+def fake_sources(monkeypatch):
+    """Sostituisce le fonti di rete con i dati salvati; i siti con browser non restituiscono nulla."""
+    from scraper import companies, mit, spider
+
+    def make(spec_key, fn):
+        return spider.SourceSpec(spec_key, next(s.name for s in spider.SOURCES if s.key == spec_key), fn,
+                                 browser=False,
+                                 expect_items=next(s.expect_items for s in spider.SOURCES if s.key == spec_key))
+
+    roma_future = [{
+        "date": "2027-01-26T12:00:00",
+        "link": "https://romamobilita.it/infomobilita/lunedi-1-febbraio-sciopero-generale-usb/",
+        "title": {"rendered": "Lunedì 1 febbraio sciopero generale Usb, trasporto pubblico a rischio"},
+        "content": {"rendered": "<p>Possibili disagi sull'intera rete Atac.</p>"},
+    }]
+    sources = [
+        make("mit", lambda: mit.fetch_mit_strikes(session=MitSession())),
+        make("roma", lambda: companies.parse_romamobilita(fixture_json("romamobilita.json") + roma_future)),
+        make("gtt", lambda: []),  # simula un sito che ha cambiato formato
+        make("trenitalia", lambda: []),
+        make("anm", lambda: companies.parse_anm_rows([("VENERDI 15 GENNAIO SCIOPERO DI 4 ORE DALLE 11 ALLE 15", "05/01/2027", "x")])),
+    ]
+    monkeypatch.setattr(spider, "SOURCES", sources)
+
+    async def no_browser(now_threshold):
+        return {}
+    monkeypatch.setattr(spider, "_collect_browser_sources", no_browser)
+    return spider
+
+

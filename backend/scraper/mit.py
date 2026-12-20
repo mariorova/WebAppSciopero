@@ -147,8 +147,7 @@ def location_label(regione: str, provincia: str) -> str:
 def build_item(row: dict) -> dict | None:
     """Trasforma una riga del MIT (dizionario dei campi data-*) nel formato dello spider."""
     stato = _clean(row.get("stato"))
-    if "revoc" in stato.lower():
-        return None
+    revoked = "revoc" in stato.lower()
 
     start_day = _parse_date(row.get("inizio", ""))
     end_day = _parse_date(row.get("fine", "")) or start_day
@@ -195,6 +194,7 @@ def build_item(row: dict) -> dict | None:
         "mit_sector": settore_mit,
         "has_time": has_time,
         "proclaimed_on": _parse_date(row.get("proclamazione", "")),
+        "status": "revocato" if revoked else "programmato",
     }
 
 
@@ -233,14 +233,38 @@ def parse_feed_xml(xml_text: str) -> list[dict]:
 
 
 def _dedupe(items: list[dict]) -> list[dict]:
-    """Il MIT a volte pubblica due righe identiche (stessa proclamazione ricevuta due volte)."""
+    """Il MIT a volte pubblica due righe identiche (stessa proclamazione ricevuta due volte).
+    Se una delle due è revocata e l'altra no, vince quella ancora in programma."""
     seen, out = set(), []
-    for it in items:
+    for it in sorted(items, key=lambda i: i.get("status") == "revocato"):
         key = (it["start_time"], it["end_time"], it["category"], it["modality"], it["unions"])
         if key not in seen:
             seen.add(key)
             out.append(it)
     return out
+
+
+REVOKED_STATE = 3  # filtro "Revocato" del portale (include revoche, sospensioni e differimenti)
+
+
+def fetch_revoked_rows(http: requests.Session, max_pages: int = 3) -> list[dict]:
+    """Righe revocate con data di fine non ancora passata (le più vecchie non servono)."""
+    cutoff = datetime.now() - timedelta(days=1)
+    rows: list[dict] = []
+    for page in range(1, max_pages + 1):
+        resp = http.get(
+            MIT_LIST_URL,
+            params={"stato": REVOKED_STATE, "per_page": 100, "sort": "dataInizio", "direction": "desc", "page": page},
+            headers=HEADERS,
+            timeout=30,
+        )
+        resp.raise_for_status()
+        page_rows = parse_list_html(resp.text)
+        recent = [r for r in page_rows if (_parse_date(r.get("fine", "")) or cutoff) >= cutoff]
+        rows.extend(r for r in recent if "revoc" in _clean(r.get("stato")).lower())
+        if len(page_rows) < 100 or len(recent) < len(page_rows):
+            break
+    return rows
 
 
 def fetch_mit_strikes(session: requests.Session | None = None, max_pages: int = 10) -> list[dict]:
@@ -275,6 +299,14 @@ def fetch_mit_strikes(session: requests.Session | None = None, max_pages: int = 
         rows = parse_feed_xml(resp.text)
         if not rows:
             raise RuntimeError(f"MIT non raggiungibile: HTML ({html_error}) e RSS vuoto") from e
+
+    # Scioperi revocati, sospesi o differiti: restano sul tabellone con l'etichetta REVOCATO
+    # finché la data non è passata, così chi li aveva visti sa che non ci saranno.
+    # Un errore qui non deve fermare il giro: è un'informazione in più.
+    try:
+        rows.extend(fetch_revoked_rows(http))
+    except Exception as e:  # noqa: BLE001
+        print(f"[MIT] Elenco dei revocati non disponibile ({e})")
 
     items = [it for it in (build_item(r) for r in rows) if it]
     items = _dedupe(items)

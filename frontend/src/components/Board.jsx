@@ -61,6 +61,7 @@ function BoardRow({ strike, index, onOpen }) {
         <span className={`col col-status status--${status.tone}`}>
           {status.tone === 'live' && <span className="live-dot" aria-hidden="true" />}
           {status.text}
+          {strike.in_diretta && <span className="live-updates">Avvisi di oggi</span>}
         </span>
       </button>
     </li>
@@ -72,8 +73,8 @@ function BoardRow({ strike, index, onOpen }) {
  * Con "riduci movimento" attivo resta ferma e mostra il primo avviso.
  */
 export function Ticker({ strikes }) {
-  if (!strikes.length) return null;
-  const messages = strikes.slice(0, 8).map(
+  if (!strikes.some((s) => !s.revocato)) return null;
+  const messages = strikes.filter((s) => !s.revocato).slice(0, 8).map(
     (s) => `${boardDate(s.data_inizio)} ${placeLabel(s)}: ${sectorBoardLabel(s.settore)} ${s.azienda || ''} ${timeWindow(s).toUpperCase()}`.replace(/\s+/g, ' '),
   );
   const text = messages.join('   \u25A0   ');

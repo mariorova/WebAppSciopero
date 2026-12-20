@@ -55,6 +55,7 @@ RETIRED_SOURCES = ["Sky TG24 Cronaca", "Leggo.it Cronaca"]
 STRUCTURED_FIELDS = (
     "region", "province", "company", "category", "unions", "modality",
     "relevance", "notes", "mit_sector", "has_time", "proclaimed_on",
+    "status", "published_at", "link",
 )
 
 

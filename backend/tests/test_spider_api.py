@@ -4,45 +4,14 @@ from datetime import datetime
 
 import pytest
 
-from conftest import FakeResponse, FakeSession, fixture_json, mit_html
-
-
-@pytest.fixture()
-def fake_sources(monkeypatch):
-    """Sostituisce le fonti di rete con i dati salvati; i siti con browser non restituiscono nulla."""
-    from scraper import companies, mit, spider
-
-    def make(spec_key, fn):
-        return spider.SourceSpec(spec_key, next(s.name for s in spider.SOURCES if s.key == spec_key), fn,
-                                 browser=False,
-                                 expect_items=next(s.expect_items for s in spider.SOURCES if s.key == spec_key))
-
-    roma_future = [{
-        "date": "2027-01-26T12:00:00",
-        "link": "https://romamobilita.it/infomobilita/lunedi-1-febbraio-sciopero-generale-usb/",
-        "title": {"rendered": "Lunedì 1 febbraio sciopero generale Usb, trasporto pubblico a rischio"},
-        "content": {"rendered": "<p>Possibili disagi sull'intera rete Atac.</p>"},
-    }]
-    sources = [
-        make("mit", lambda: mit.fetch_mit_strikes(session=FakeSession(FakeResponse(mit_html())))),
-        make("roma", lambda: companies.parse_romamobilita(fixture_json("romamobilita.json") + roma_future)),
-        make("gtt", lambda: []),  # simula un sito che ha cambiato formato
-        make("trenitalia", lambda: []),
-        make("anm", lambda: companies.parse_anm_rows([("VENERDI 15 GENNAIO SCIOPERO DI 4 ORE DALLE 11 ALLE 15", "05/01/2027", "x")])),
-    ]
-    monkeypatch.setattr(spider, "SOURCES", sources)
-
-    async def no_browser(now_threshold):
-        return {}
-    monkeypatch.setattr(spider, "_collect_browser_sources", no_browser)
-    return spider
+from conftest import FakeResponse, FakeSession, MitSession, fixture_json, mit_html
 
 
 def test_spider_salva_e_segnala_le_anomalie(app, fake_sources, db):
     from models.spider_log import SpiderLog
     asyncio.run(fake_sources.run_spider())
     log = db.query(SpiderLog).order_by(SpiderLog.id.desc()).first()
-    assert log.details["mit"]["futuri"] == 28
+    assert log.details["mit"]["futuri"] == 29  # 28 in programma + 1 revocato
     # GTT a zero avvisi letti: deve comparire tra le cose da controllare
     assert log.status == "PARTIAL"
     assert any("GTT" in w for w in log.warnings)
@@ -72,7 +41,7 @@ def test_api_elenco_e_aggancio_delle_conferme(client, fake_sources):
 def test_stato_fonti(client, fake_sources):
     asyncio.run(fake_sources.run_spider())
     stato = client.get("/api/logs/stato").json()
-    assert stato["fonti"]["mit"]["letti"] == 28
+    assert stato["fonti"]["mit"]["letti"] == 29
     assert stato["da_controllare"]
 
 

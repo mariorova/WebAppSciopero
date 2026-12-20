@@ -6,7 +6,7 @@ import ItalyMap from './ItalyMap';
 import UpcomingStrip from './UpcomingStrip';
 import NearbyPanel from './NearbyPanel';
 import WeatherSection from './WeatherSection';
-import { christmasTruce, daysFromToday, longDate, regionOf, isNational } from '../lib/strikes';
+import { activeOnly, christmasTruce, daysFromToday, longDate, regionOf, isNational } from '../lib/strikes';
 import { usePrefs, isForMe } from '../lib/prefs';
 
 /** Stato della circolazione: titolo forte e una riga di spiegazione */
@@ -143,13 +143,16 @@ export default function HomePage({ strikes, loading, error, onOpen, goTo }) {
   const scope = scopeChoice || (hasPrefs ? 'perme' : 'tutti');
   const shown = useMemo(() => (scope === 'perme' ? strikes.filter((s) => isForMe(s, prefs)) : strikes), [scope, strikes, prefs]);
   const next = shown.slice(0, 10);
+  // i revocati restano visibili sul tabellone, ma non contano per lo stato, la mappa e il calendario
+  const active = useMemo(() => activeOnly(strikes), [strikes]);
+  const shownActive = useMemo(() => activeOnly(shown), [shown]);
   const handlePosition = useCallback((p) => setPosition(p), []);
 
   return (
     <div className="page page-home">
       <div className="home-grid">
         <div className="home-main">
-          <StatusBar strikes={shown} />
+          <StatusBar strikes={shownActive} />
 
           <Board
             title={scope === 'perme' ? 'Prossimi scioperi per te' : 'Prossimi scioperi'}
@@ -179,7 +182,7 @@ export default function HomePage({ strikes, loading, error, onOpen, goTo }) {
             footer={
               shown.length > next.length && (
                 <Link className="text-btn" to={scope === 'perme' ? '/scioperi?perme=1' : '/scioperi'}>
-                  Vedi tutti i {shown.length} scioperi {scope === 'perme' ? 'che ti riguardano' : 'in programma'}
+                  Vedi tutti i {shownActive.length} scioperi {scope === 'perme' ? 'che ti riguardano' : 'in programma'}
                 </Link>
               )
             }
@@ -187,17 +190,17 @@ export default function HomePage({ strikes, loading, error, onOpen, goTo }) {
         </div>
 
         <aside className="home-left" aria-label="Fermate vicine">
-          <NearbyPanel strikes={strikes} onPosition={handlePosition} onOpenRegion={(r) => goTo('mappa', { region: r })} />
+          <NearbyPanel strikes={active} onPosition={handlePosition} onOpenRegion={(r) => goTo('mappa', { region: r })} />
         </aside>
 
         <aside className="home-right" aria-label="Mappa degli scioperi">
-          <MapPanel strikes={strikes} onOpen={onOpen} goTo={goTo} />
+          <MapPanel strikes={active} onOpen={onOpen} goTo={goTo} />
         </aside>
       </div>
 
-      {strikes.length > 0 && <UpcomingStrip strikes={strikes} onPickDay={(day) => goTo('scioperi', { day })} />}
+      {active.length > 0 && <UpcomingStrip strikes={active} onPickDay={(day) => goTo('scioperi', { day })} />}
 
-      <WeatherSection strikes={strikes} position={position} />
+      <WeatherSection strikes={active} position={position} />
     </div>
   );
 }

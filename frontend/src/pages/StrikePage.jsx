@@ -35,13 +35,13 @@ export default function StrikePage({ strikes, isLoggedIn, onRequestLogin }) {
   return (
     <div className="page page-strike">
       <Link to="/scioperi" className="back-link"><ArrowLeft size={16} aria-hidden="true" /> Tutti gli scioperi</Link>
-      {state === 'loading' && <div className="board board-empty"><FlapText text="CARICAMENTO" /></div>}
-      {(state === 'missing' || state === 'error') && (
+      {state === 'loading' && !strike && <div className="board board-empty"><FlapText text="CARICAMENTO" /></div>}
+      {!strike && (state === 'missing' || state === 'error') && (
         <div className="board board-empty">
           <FlapText text={state === 'missing' ? 'NON TROVATO' : 'NON DISPONIBILE'} />
           <p>
             {state === 'missing'
-              ? 'Questo sciopero non è più in elenco: potrebbe essere concluso o revocato.'
+              ? 'Questo sciopero non è più in elenco: probabilmente è già concluso.'
               : 'Il server dei dati non risponde. Riprova tra qualche minuto.'}
           </p>
         </div>

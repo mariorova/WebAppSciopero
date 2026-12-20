@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Board, { FlapText } from './Board';
 import { X } from 'lucide-react';
-import { SECTORS, REGIONS, longDate, startOfDay } from '../lib/strikes';
+import { SECTORS, REGIONS, activeOnly, longDate, startOfDay } from '../lib/strikes';
 import { usePrefs, isForMe } from '../lib/prefs';
 
 export default function StrikesPage({ strikes, loading, onOpen }) {
@@ -130,7 +130,7 @@ export default function StrikesPage({ strikes, loading, onOpen }) {
       </form>
 
       <Board
-        title={hasFilters ? `${filtered.length} di ${strikes.length} scioperi` : `${strikes.length} scioperi in programma`}
+        title={hasFilters ? `${activeOnly(filtered).length} di ${activeOnly(strikes).length} scioperi` : `${activeOnly(strikes).length} scioperi in programma`}
         strikes={filtered}
         loading={loading}
         onOpen={onOpen}

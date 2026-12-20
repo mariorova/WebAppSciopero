@@ -106,6 +106,7 @@ export function timeWindow(strike) {
 
 /** Stato da mostrare nella colonna "Stato" del tabellone. */
 export function boardStatus(strike, now = new Date()) {
+  if (strike.revocato) return { text: 'REVOCATO', tone: 'revoked' };
   if (strike.stato === 'in_corso') return { text: 'IN CORSO', tone: 'live' };
   const days = daysFromToday(strike.data_inizio, now);
   if (days <= 0) return { text: 'OGGI', tone: 'soon' };
@@ -155,4 +156,21 @@ export function downloadIcs(strike) {
   a.download = `sciopero-${strike.id_sciopero}.ics`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** Scioperi che si faranno davvero: i revocati restano sul tabellone ma non contano. */
+export function activeOnly(strikes) {
+  return strikes.filter((s) => !s.revocato);
+}
+
+/** "oggi alle 8:40", "ieri alle 19:05", "5 gen" per l'ora di pubblicazione di un avviso. */
+export function publishedLabel(iso, now = new Date()) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const hasTime = d.getHours() !== 0 || d.getMinutes() !== 0;
+  const days = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+  const at = hasTime ? ` alle ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : '';
+  if (days === 0) return `oggi${at}`;
+  if (days === 1) return `ieri${at}`;
+  return `${d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}${at}`;
 }

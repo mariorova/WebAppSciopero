@@ -4,7 +4,7 @@ Calendario degli scioperi da abbonare (formato iCalendar).
   GET /api/calendario.ics?luoghi=Lazio,Roma&mezzi=TPL,Ferroviario
 
 Il telefono o Google Calendar controllano il feed da soli ogni poche ore: gli scioperi nuovi
-compaiono e quelli revocati spariscono senza bisogno di account.
+compaiono e quelli revocati vengono segnati come annullati, senza bisogno di account.
 """
 import os
 from datetime import datetime, timedelta, timezone
@@ -86,6 +86,7 @@ def build_ics(rows: list[dict], name: str) -> str:
             r["note"] and f"Note: {r['note']}",
             f"Fonti: {r['fonte_nome']}",
             "" if r["ufficiale"] else "Non ancora confermato dal Ministero.",
+            "Lo sciopero è stato revocato, sospeso o rinviato." if r.get("revocato") else "",
             f"Dettagli: {FRONTEND_URL}/sciopero/{r['id_sciopero']}",
         ]
         lines += ["BEGIN:VEVENT", f"UID:sciopero-{r['id_sciopero']}@scioperifacili", f"DTSTAMP:{now}"]
@@ -96,6 +97,9 @@ def build_ics(rows: list[dict], name: str) -> str:
             lines += [f"DTSTART;VALUE=DATE:{start:%Y%m%d}",
                       f"DTEND;VALUE=DATE:{(end + timedelta(days=1)):%Y%m%d}"]
         summary = "Sciopero " + r["settore"] + " – " + r["citta"] + ": " + who
+        if r.get("revocato"):
+            summary = "REVOCATO – " + summary
+            lines.append("STATUS:CANCELLED")
         lines += [
             f"SUMMARY:{_esc(summary)}",
             f"DESCRIPTION:{_esc(chr(10).join(d for d in details if d))}",

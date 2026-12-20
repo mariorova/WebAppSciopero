@@ -9,6 +9,9 @@ come un tabellone di stazione.
 ## Funzionalità
 
 * **Tabellone dei prossimi scioperi** con fasce orarie, città, mezzo e azienda; selettore **Per me / Tutti**.
+* **Fasce di garanzia** sulla scheda di ogni sciopero: gli orari in cui ATM, ATAC, GTT, ANM, Trenitalia, Trenord e i voli (ENAC) funzionano comunque, per giorni feriali e festivi, con il link agli elenchi ufficiali. I dati sono in `backend/guarantees.py`.
+* **Scioperi revocati**: restano sul tabellone con l'etichetta REVOCATO fino alla loro data; nel calendario abbonato diventano eventi annullati.
+* **Avvisi delle aziende**: la scheda mostra in ordine di ora gli avvisi pubblicati dalle aziende su quello sciopero (per esempio "metro A chiusa"); il giorno dello sciopero il tabellone segna "Avvisi di oggi".
 * **Per me**: scegli regioni/città e mezzi (pagina Preferenze). Senza scelta contano i mezzi per passeggeri: merci e autostrade restano esclusi.
 * **Calendario da abbonare** (Google Calendar, iPhone, Outlook) filtrato sulle tue preferenze: si aggiorna da solo, senza account.
 * **Account facoltativo**: le preferenze valgono su tutti i dispositivi e si possono confermare gli avvisi non ancora ufficiali.
@@ -52,7 +55,8 @@ risulta `PARTIAL` con un avviso: quasi sempre il sito ha cambiato formato.
 
 ## API principali
 
-* `GET /api/scioperi` – scioperi in programma (filtri: `citta`, `settore`, `solo_ufficiali`…)
+* `GET /api/scioperi` – scioperi in programma (filtri: `citta`, `settore`, `solo_ufficiali`, `includi_revocati`…).
+  Ogni sciopero ha anche `revocato`, `fasce_garanzia`, `aggiornamenti` e `in_diretta`.
 * `GET /api/scioperi/{id}` – dettaglio di uno sciopero
 * `GET /api/calendario.ics?luoghi=Lazio,Roma&mezzi=TPL,Ferroviario` – calendario da abbonare
 * `GET /api/fermate?lat=..&lon=..` – fermate vicine entro 10 km
