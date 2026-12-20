@@ -11,10 +11,10 @@ load_dotenv()
 # Importa database e modelli per assicurarsi che le tabelle vengano create
 from database import engine, Base
 from security import SECRET_KEY
-from models import user, strike, source, spider_log
+from models import user, strike, source, spider_log, report  # noqa: F401 (registrano le tabelle)
 
 # Importa i router del progetto
-from routers import auth, sources, strikes, logs, nearby
+from routers import auth, sources, strikes, logs, nearby, reports, calendar
 # Importa lo scheduler dello spider
 from scraper.scheduler import start_scheduler, stop_scheduler
 # Importa il rate limiter
@@ -49,9 +49,14 @@ _add_missing_columns()
 # Definizione del ciclo di vita per avviare lo spider in background all'avvio dell'app e fermarlo alla chiusura
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    start_scheduler()
+    # RUN_SCHEDULER=false: lo spider non parte dentro il server web (test, oppure Docker con il
+    # processo "spider" separato, vedi scraper/worker.py)
+    run_scheduler = os.getenv("RUN_SCHEDULER", "true").lower() not in ("0", "false", "no")
+    if run_scheduler:
+        start_scheduler()
     yield
-    stop_scheduler()
+    if run_scheduler:
+        stop_scheduler()
 
 app = FastAPI(
     title="WebApp Sciopero Mezzi Italia",
@@ -93,6 +98,8 @@ app.include_router(strikes.router, prefix="/api/scioperi", tags=["Scioperi"])
 app.include_router(sources.router, prefix="/api/fonti", tags=["Fonti"])
 app.include_router(logs.router, prefix="", tags=["Monitoraggio Log"])
 app.include_router(nearby.router, prefix="/api/fermate", tags=["Fermate vicine"])
+app.include_router(reports.router, prefix="/api/segnalazioni", tags=["Segnalazioni"])
+app.include_router(calendar.router, prefix="/api", tags=["Calendario"])
 
 @app.get("/")
 def read_root():

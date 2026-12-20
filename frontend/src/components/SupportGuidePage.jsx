@@ -63,7 +63,7 @@ export default function SupportGuidePage() {
                         <h3 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>L'Affidabilità delle Segnalazioni</h3>
                     </div>
                     <p style={{ fontSize: '14px', lineHeight: '1.6', opacity: 0.9, margin: 0 }}>
-                        Gli scioperi di <strong>ScioperiFacili</strong> arrivano dall'elenco ufficiale dell'Osservatorio sui conflitti sindacali del Ministero dei Trasporti, dove ogni sciopero va comunicato con almeno 10 giorni di preavviso. Gli avvisi delle aziende di trasporto e le notizie dei giornali servono come conferma: quando una notizia non trova riscontro nell'elenco del Ministero, lo sciopero compare come "da verificare". Gli utenti registrati possono confermare l'affidabilità di ogni fonte dalla scheda dello sciopero.
+                        Gli scioperi di <strong>ScioperiFacili</strong> arrivano dall'elenco ufficiale dell'Osservatorio sui conflitti sindacali del Ministero dei Trasporti, dove ogni sciopero va comunicato con almeno 10 giorni di preavviso. Gli avvisi delle aziende di trasporto (ATM, Trenord, Roma Mobilità, GTT, ANM, Trenitalia) servono come conferma: quando un avviso non trova riscontro nell'elenco del Ministero, lo sciopero compare come "da verificare" e gli utenti registrati possono confermarne l'affidabilità dalla scheda dello sciopero.
                     </p>
                 </div>
 

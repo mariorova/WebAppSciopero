@@ -1,10 +1,17 @@
 import { useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import Board, { FlapText } from './Board';
 import ItalyMap from './ItalyMap';
 import { regionOf, isNational } from '../lib/strikes';
+import { usePageTitle } from '../lib/prefs';
 
-export default function MapPage({ strikes, loading, onOpen, initialRegion = null }) {
-  const [region, setRegion] = useState(initialRegion);
+export default function MapPage({ strikes, loading, onOpen }) {
+  // La regione scelta è nell'indirizzo: /mappa/Campania
+  const { regione } = useParams();
+  const navigate = useNavigate();
+  const region = regione ? decodeURIComponent(regione) : null;
+  const setRegion = (r) => navigate(r ? `/mappa/${encodeURIComponent(r)}` : '/mappa', { replace: true });
+  usePageTitle(region ? `Scioperi in ${region}` : 'Mappa degli scioperi');
   const [withNational, setWithNational] = useState(true);
 
   const list = useMemo(() => {

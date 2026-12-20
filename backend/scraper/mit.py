@@ -168,7 +168,7 @@ def build_item(row: dict) -> dict | None:
     city = location_label(regione, provincia)
     if city == "Nazionale":
         # es. "ENAV APT NAPOLI", "AEROPORTO ... DI PALERMO": la sede è scritta nell'azienda
-        from scraper.spider import find_city  # import locale per evitare import circolari
+        from scraper.common import find_city
         hint = find_city(categoria)
         if hint != "Nazionale":
             city = hint

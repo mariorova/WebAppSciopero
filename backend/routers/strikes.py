@@ -10,14 +10,7 @@ from models.strike import Strike
 from security import require_admin
 from scraper.scheduler import run_spider_safely
 from scraper.mit import SOURCE_NAME as MIT_SOURCE_NAME
-from scraper.spider import (
-    split_multi_date_paragraph,
-    extract_dates_from_text,
-    find_city,
-    classify_sector,
-    smart_truncate,
-    clean_atm_pub_date,
-)
+from scraper.common import region_of, smart_truncate
 
 router = APIRouter(prefix="", tags=["Scioperi"])
 
@@ -28,30 +21,15 @@ KNOWN_ENTITIES = [
     "malpensa", "linate", "fiumicino", "marco polo",
 ]
 
-NOISE_KEYWORDS = [
-    "siulp", "divise", "previdenza dedicata", "cambiamenti al servizio",
-    "deviazioni", "felice romano",
-]
-
-
 def extract_entity_key(text: str) -> str:
+    """Azienda o ente citato nel testo: serve ad agganciare un avviso allo sciopero MIT giusto."""
     t_low = (text or "").lower()
     for ent in KNOWN_ENTITIES:
-        if re.search(rf'\b{re.escape(ent)}\b', t_low):
+        if re.search(rf"\b{re.escape(ent)}\b", t_low):
             return ent
     if "sciopero generale" in t_low:
         return "sciopero_generale"
     return ""
-
-
-def is_valid_strike_record(desc: str) -> bool:
-    """Scarta record non pertinenti (deviazioni tram, articoli politici)."""
-    d_low = desc.lower()
-    if "siulp" in d_low or "previdenza dedicata" in d_low:
-        return False
-    if any(nk in d_low for nk in NOISE_KEYWORDS) and "sciopero" not in d_low:
-        return False
-    return True
 
 
 def _source_ref(s: Strike) -> Optional[dict]:
@@ -67,7 +45,7 @@ def _base_item(s: Strike, **overrides) -> dict:
         "data_fine_dt": s.end_time,
         "orario_definito": bool(s.has_time),
         "descrizione": s.description or "",
-        "regione": s.region,
+        "regione": s.region or region_of(s.city),
         "provincia": s.province,
         "azienda": s.company,
         "categoria": s.category,
@@ -84,33 +62,8 @@ def _base_item(s: Strike, **overrides) -> dict:
 
 
 def _news_items(s: Strike) -> list[dict]:
-    """Record di fonti non ufficiali (ATM, Trenord, giornali): testo libero da interpretare."""
-    desc = clean_atm_pub_date(s.description or "")
-    desc = re.sub(r'^(?:Sky TG24|Leggo\.it|Leggo)\s*[•\-:]\s*', '', desc, flags=re.IGNORECASE).strip()
-    if not is_valid_strike_record(desc):
-        return []
-
-    source_name = s.source.name if s.source else ""
-    chunks = split_multi_date_paragraph(desc) if any(k in source_name.lower() for k in ["leggo", "sky"]) else [desc]
-
-    items = []
-    for chunk in chunks:
-        if len(chunks) > 1:
-            c_start, c_end = extract_dates_from_text(chunk, allow_fallback=False)
-            if not c_start:
-                continue
-            items.append(_base_item(
-                s, citta=find_city(chunk), settore=classify_sector("", chunk),
-                data_inizio_dt=c_start, data_fine_dt=c_end, descrizione=chunk,
-                entity=extract_entity_key(chunk),
-            ))
-        else:
-            city = s.city or "Nazionale"
-            detected = find_city(chunk)
-            if city == "Nazionale" and detected != "Nazionale":
-                city = detected
-            items.append(_base_item(s, citta=city, descrizione=chunk))
-    return items
+    """Avvisi delle aziende di trasporto: ogni record è già un singolo sciopero con date e luogo."""
+    return [_base_item(s)]
 
 
 BROAD_SECTORS = {"sciopero generale", "plurisettoriale"}

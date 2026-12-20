@@ -1,117 +1,127 @@
-# WebAppSciopero
-# 🚆 ScioperiFacili (Public Transit Strikes Tracker)
+# 🚆 ScioperiFacili
 
-**ScioperiFacili** è una web app collaborativa pensata per permettere agli utenti di visualizzare in modo semplice, rapido e aggiornato tutti gli scioperi dei trasporti pubblici nella propria città. 
-
-Il progetto unisce l'automazione del **Web Scraping** per la raccolta dei dati con un sistema di **crowdsourcing** basato sulla reputazione delle fonti, gestito direttamente dalla community.
-
----
-
-## 🚀 Funzionalità Principali
-
-* **Visualizzazione in Tempo Reale:** Elenco aggiornato degli scioperi dei trasporti pubblici locali e nazionali.
-* **Filtri Rapidi:** Ricerca immediata per città (es. Milano, Roma), data e tipologia di mezzo (Treno, Metro, Bus).
-* **Mappa delle Linee Colpite:** Dettaglio interattivo che mostra quali linee specifiche sono attive e quali sono chiuse durante lo sciopero.
-* **Sistema di Voto (Reputazione Fonti):** Gli utenti registrati possono esprimere un feedback sull'affidabilità delle fonti, aiutando l'algoritmo a filtrare le notizie dubbie o errate.
-* **Accesso Protetto:** Funzionalità base accessibili liberamente, con sezioni avanzate (dettagli e voti) riservate agli utenti autenticati.
+**ScioperiFacili** raccoglie in un unico posto gli scioperi dei trasporti in Italia: l'elenco
+ufficiale del Ministero dei Trasporti, confermato dagli avvisi delle aziende di trasporto, mostrato
+come un tabellone di stazione.
 
 ---
 
-## 🛠️ Stack Tecnologico
+## Funzionalità
 
-### Frontend
-* **React** (con Vite) per un'interfaccia utente moderna, reattiva e ottimizzata *Mobile-First*.
-* **React Router** per la gestione delle rotte e protezione delle pagine tramite token JWT.
-
-### Backend & Database
-* **Python / FastAPI** per lo sviluppo delle API REST ad alte prestazioni.
-* **PostgreSQL & SQLAlchemy** per la gestione relazionale dei dati (utenti, scioperi, fonti e voti).
-* **BeautifulSoup / Playwright** per il motore di Web Scraping automatizzato (tramite task scheduler periodico).
-
----
-
-## 📂 Architettura delle API
-
-La comunicazione tra il frontend in React e il backend in FastAPI segue una struttura standardizzata:
-* `POST /api/auth/register` - Registrazione nuovo utente
-* `POST /api/auth/login` - Autenticazione e rilascio Token JWT
-* `GET /api/scioperi` - Lista degli scioperi con filtri e paginazione
-* `GET /api/scioperi/{id}` - Dettagli avanzati e mappa delle linee (Protetto)
-* `GET /api/fonti` - Elenco delle fonti monitorate e punteggio di affidabilità
-* `POST /api/fonti/{id}/voti` - Invio voto di affidabilità sulla fonte (Protetto)
-* `GET /api/auth/me` - Utente collegato al token (Protetto)
-* `DELETE /api/auth/me` - Eliminazione dell'account e dei suoi voti (Protetto)
-* `POST /api/scioperi/trigger-spider` - Avvio manuale dello spider (richiede l'header `X-Admin-Token`)
-
-Ogni sciopero restituito da `GET /api/scioperi` contiene anche `fonti`: l'elenco `[{id, nome}]` delle fonti che lo hanno segnalato.
+* **Tabellone dei prossimi scioperi** con fasce orarie, città, mezzo e azienda; selettore **Per me / Tutti**.
+* **Per me**: scegli regioni/città e mezzi (pagina Preferenze). Senza scelta contano i mezzi per passeggeri: merci e autostrade restano esclusi.
+* **Calendario da abbonare** (Google Calendar, iPhone, Outlook) filtrato sulle tue preferenze: si aggiorna da solo, senza account.
+* **Account facoltativo**: le preferenze valgono su tutti i dispositivi e si possono confermare gli avvisi non ancora ufficiali.
+* **Indirizzi veri**: ogni sciopero ha la sua pagina (`/sciopero/123`) da condividere; i filtri finiscono nell'indirizzo (`/scioperi?citta=Roma&mezzo=TPL`).
+* **Mappa** delle regioni (`/mappa/Lazio`), **fascia delle prossime 8 settimane**, **fermate vicine** entro 10 km con navigazione Google Maps, **meteo** con i giorni di sciopero evidenziati.
+* **Segnalazioni** dal modulo di Supporto, salvate nel database.
 
 ---
 
-## 📱 Wireframe della Home (Mobile View)
+## Fonti dei dati
 
-```
+| Fonte | Cosa fornisce | Come |
+|---|---|---|
+| Ministero dei Trasporti, Osservatorio sui conflitti sindacali | Elenco ufficiale, con orari, regione, provincia, sindacati | HTTP (`scraper/mit.py`), riserva: feed RSS |
+| Roma Servizi per la Mobilità | Avvisi sulla rete ATAC | API WordPress (`scraper/companies.py`) |
+| GTT Torino | Avvisi dal canale Telegram pubblico | HTTP sull'anteprima `t.me/s/gttavvisi` |
+| Trenitalia | Notizie Infomobilità | HTTP |
+| ATM Milano, Trenord, ANM Napoli | Avvisi sui siti aziendali | Playwright (siti generati via JavaScript) |
+| Transitous | Fermate vicine (orari ufficiali GTFS) | HTTP, cache 24 h (`routers/nearby.py`) |
+| Open-Meteo | Previsioni meteo | Chiamato dal browser |
+| openpolis | Confini regionali della mappa (CC BY 4.0) | File statico |
 
-+--------------------------------------------------+
-| [Menu]       SCIOPERI FACILI          [Login]    |
-+--------------------------------------------------+
-| 🔍 Cerca città o settore...                      |
-+--------------------------------------------------+
-| [ 🏙️ Milano ] [ 🏛️ Roma ] [ 🚆 Tutti ]          |
-+--------------------------------------------------+
-| 🔴 Milano - TPL (ATM)                            |
-| 📅 Lun 15 Giu, 08:30 - 12:30                     |
-| 📝 Sciopero generale del trasporto locale.       |
-| Fonte: ATM Milano (Affidabilità: 85%)            |
-| [🔒 Visualizza Dettagli e Mappa]                 |
-+--------------------------------------------------+
-
-```
-## 📄 Documentazione del Progetto
-La specifica tecnica completa, l'analisi dei requisiti e la progettazione dell'architettura sono disponibili all'interno del file `documentazione.txt` nel repository.
+Ogni riga del MIT è uno sciopero distinto. Un avviso aziendale che corrisponde a uno sciopero del MIT
+(stesso giorno, luogo e settore) ne diventa una fonte di conferma; se non trova corrispondenza compare
+come **da verificare**. Gli avvisi che smentiscono ("GTT non è coinvolta…") vengono scartati.
+Il sito di ATAC non viene letto direttamente perché è protetto da un sistema anti-bot.
 
 ---
 
-## 👥 Contributi
-Questo è un progetto in continua evoluzione. Se vuoi suggerire miglioramenti, segnalare bug o proporre nuove fonti da monitorare, sentiti libero di aprire una *Pull Request* o una *Issue*.
+## Monitoraggio delle fonti
 
-```
+Lo spider gira all'avvio e poi ogni 2 ore. Ogni giro registra quanti avvisi ha letto ogni fonte.
+
+* `GET /api/logs/stato` – stato dell'ultimo giro; se `da_controllare` non è vuoto, uno scraper va sistemato.
+* `GET /api/logs` – storico dei giri con i conteggi per fonte.
+
+Se una fonte che di solito contiene avvisi (MIT, Roma Mobilità, GTT, ANM) ne restituisce zero, il giro
+risulta `PARTIAL` con un avviso: quasi sempre il sito ha cambiato formato.
 
 ---
 
-FONTI E SPIDER:
-- Fonte principale: portale del MIT (https://scioperi.mit.gov.it/scioperi), letto con una semplice richiesta HTTP
-  (backend/scraper/mit.py). Se la tabella non risponde si usa il feed RSS https://scioperi.mit.gov.it/feed.
-  Ogni sciopero salva orari, regione, provincia, azienda, sindacati, modalità e rilevanza.
-- Aziende di trasporto (backend/scraper/companies.py), lette con semplici richieste HTTP:
-  - Roma Servizi per la Mobilità (rete ATAC): API WordPress https://romamobilita.it/wp-json/wp/v2/infomobilita
-    (il sito di ATAC ha una protezione anti-bot, quindi non viene letto direttamente)
-  - GTT Torino: canale Telegram pubblico degli avvisi, anteprima web https://t.me/s/gttavvisi
-  - Trenitalia: pagina Notizie Infomobilità
-  Gli avvisi che smentiscono ("GTT non è coinvolta...") vengono scartati.
-- ANM Napoli: sito generato via JavaScript, letto con Playwright insieme alle fonti qui sotto.
-- Fonti secondarie (ATM, Trenord, Sky TG24, Leggo): servono Playwright e il suo browser
-  (`playwright install chromium`). Se mancano, lo spider salva comunque i dati del MIT e il log risulta PARTIAL.
-- Le notizie che corrispondono a uno sciopero MIT diventano una conferma; le altre compaiono come "da verificare".
-- Lo spider gira all'avvio del backend e poi ogni 2 ore. Esito in http://localhost:8000/api/logs
+## API principali
 
-FERMATE VICINE E METEO (home):
-- GET /api/fermate?lat=..&lon=.. restituisce le stazioni e fermate più vicine per ogni mezzo entro 10 km.
-  Fonte: Transitous (https://transitous.org), dati GTFS ufficiali delle aziende. Cache di 24 ore per zona.
-- Il meteo arriva da Open-Meteo (https://open-meteo.com), chiamato direttamente dal browser.
-  Entrambi i servizi sono gratuiti e non richiedono chiavi.
+* `GET /api/scioperi` – scioperi in programma (filtri: `citta`, `settore`, `solo_ufficiali`…)
+* `GET /api/scioperi/{id}` – dettaglio di uno sciopero
+* `GET /api/calendario.ics?luoghi=Lazio,Roma&mezzi=TPL,Ferroviario` – calendario da abbonare
+* `GET /api/fermate?lat=..&lon=..` – fermate vicine entro 10 km
+* `POST /api/auth/register`, `POST /api/auth/login`, `GET|DELETE /api/auth/me`
+* `GET|PUT /api/auth/me/preferenze` – preferenze dell'account
+* `POST /api/fonti/{id}/voti` – conferma di un avviso non ufficiale (con login)
+* `POST /api/segnalazioni` – invio dal modulo di Supporto
+* Amministrazione, con header `X-Admin-Token` uguale ad `ADMIN_TOKEN`:
+  `POST /api/scioperi/trigger-spider`, `GET /api/segnalazioni`, `POST /api/segnalazioni/{id}/gestita`
 
-CONFIGURAZIONE:
-Copia backend/.env.example in backend/.env e compila i valori.
-- SECRET_KEY è obbligatoria (firma i token di login): python -c "import secrets; print(secrets.token_urlsafe(64))"
-- ADMIN_TOKEN abilita l'avvio manuale dello spider:
-  curl -X POST http://localhost:8000/api/scioperi/trigger-spider -H "X-Admin-Token: <il tuo ADMIN_TOKEN>"
+Documentazione interattiva: http://localhost:8000/docs
 
-AVVIO BACKEND: 
+---
+
+## Sviluppo in locale
+
+Configurazione: copia `backend/.env.example` in `backend/.env` e compila i valori
+(`SECRET_KEY` è obbligatoria; `ADMIN_TOKEN` abilita le rotte di amministrazione).
+
+Backend (Python 3.11):
+
+```bash
 cd backend
+python3.11 -m venv venv
 source venv/bin/activate
-./venv/bin/uvicorn main:app --reload
+pip install -r requirements.txt
+playwright install chromium        # solo per ATM, Trenord e ANM
+uvicorn main:app --reload
+```
 
-AVVIO FRONTEND: 
-npm run dev
+Frontend:
 
-sistemare il fatto che una card mostra più scioperi insieme, check perché alcuni mi sa che non si vedono, inserire nuove fonti
+```bash
+cd frontend
+npm install
+npm run dev                        # http://localhost:5173
+```
+
+Il frontend chiama il backend su `http://localhost:8000`; per un indirizzo diverso imposta `VITE_API_URL`.
+La posizione per le fermate vicine funziona solo su `localhost` o su HTTPS.
+
+### Test
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest
+```
+
+I test non usano la rete: ogni fonte è provata su una copia salvata delle sue pagine in
+`backend/tests/fixtures/`. Se un sito cambia formato, aggiorna la copia e i test indicano quale parser sistemare.
+
+---
+
+## Pubblicazione con Docker
+
+```bash
+cp deploy.env.example .env     # compila PUBLIC_URL, POSTGRES_PASSWORD, SECRET_KEY, ADMIN_TOKEN
+docker compose up -d --build
+```
+
+Servizi: `db` (PostgreSQL), `backend` (API), `spider` (raccolta ogni 2 ore, processo separato),
+`frontend` (nginx: sito statico e inoltro di `/api` al backend). Il sito risponde sulla porta `HTTP_PORT`
+(predefinita 8080). Per HTTPS, necessario per la geolocalizzazione e per abbonarsi al calendario da
+Google, mettilo dietro un reverse proxy (Caddy, Traefik o quello del tuo hosting) e imposta `PUBLIC_URL`
+con l'indirizzo `https://`.
+
+---
+
+## Contributi
+
+Progetto in evoluzione: per suggerimenti, errori o nuove fonti da monitorare apri una *Issue* o una *Pull Request*.

@@ -3,6 +3,7 @@ import { TrainFront, TrainFrontTunnel, TramFront, Bus, Ship, CableCar, Plane, Na
 import { FlapText } from './Board';
 import { getNearbyStops } from '../services/api';
 import { regionOf, isNational } from '../lib/strikes';
+import { isPassenger } from '../lib/prefs';
 
 const MODE_ICONS = {
   treno: TrainFront,
@@ -29,7 +30,8 @@ function mapsLink(stop) {
 /** Scioperi in programma nella zona dell'utente (stessa regione, stessa città o nazionali). */
 function localStrikes(strikes, luogo) {
   if (!luogo || (!luogo.regione && !luogo.citta)) return [];
-  return strikes.filter((s) => {
+  // solo mezzi per passeggeri: uno sciopero nazionale del trasporto merci non riguarda chi prende il bus
+  return strikes.filter(isPassenger).filter((s) => {
     if (isNational(s)) return true;
     if (luogo.regione && regionOf(s) === luogo.regione) return true;
     return luogo.citta && (s.citta || '').toLowerCase() === luogo.citta.toLowerCase();
@@ -140,7 +142,7 @@ export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
                 <button type="button" className="text-btn" onClick={() => onOpenRegion(data.luogo.regione)}>
                   {nearbyStrikes.length === 0
                     ? 'Nessuno sciopero in programma qui'
-                    : `${nearbyStrikes.length} ${nearbyStrikes.length === 1 ? 'sciopero' : 'scioperi'} in programma qui`}
+                    : `${nearbyStrikes.length} ${nearbyStrikes.length === 1 ? 'sciopero' : 'scioperi'} di mezzi per passeggeri in programma qui`}
                 </button>
               )}
             </div>

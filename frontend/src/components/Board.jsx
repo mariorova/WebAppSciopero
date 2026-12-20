@@ -98,7 +98,7 @@ export function Ticker({ strikes }) {
  * - title: titolo a sinistra (es. "Prossimi scioperi")
  * - empty: contenuto da mostrare se l'elenco è vuoto
  */
-export default function Board({ strikes, title, subtitle, onOpen, empty, footer, loading, ticker }) {
+export default function Board({ strikes, title, subtitle, onOpen, empty, footer, loading, ticker, actions }) {
   return (
     <section className="board" aria-label={title}>
       <header className="board-head">
@@ -106,7 +106,10 @@ export default function Board({ strikes, title, subtitle, onOpen, empty, footer,
           <h2 className="board-title">{title}</h2>
           {subtitle && <p className="board-subtitle">{subtitle}</p>}
         </div>
-        <StationClock />
+        <div className="board-head-side">
+          {actions}
+          <StationClock />
+        </div>
       </header>
 
       <div className="board-columns" aria-hidden="true">

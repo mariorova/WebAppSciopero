@@ -1,0 +1,64 @@
+# ScioperiFacili: database, API, spider e sito in quattro servizi.
+#
+#   cp deploy.env.example .env      # e compila i valori
+#   docker compose up -d --build
+#
+# Il sito risponde su http://SERVER:8080 (porta configurabile con HTTP_PORT).
+# Per HTTPS mettilo dietro un reverse proxy (Caddy, Traefik o il pannello del tuo hosting).
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: scioperi
+      POSTGRES_USER: scioperi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?imposta POSTGRES_PASSWORD nel file .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scioperi -d scioperi"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &backend-env
+      DATABASE_URL: postgresql://scioperi:${POSTGRES_PASSWORD}@db:5432/scioperi
+      SECRET_KEY: ${SECRET_KEY:?imposta SECRET_KEY nel file .env}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      FRONTEND_URL: ${PUBLIC_URL:-http://localhost:8080}
+      CORS_ORIGINS: ${PUBLIC_URL:-http://localhost:8080}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${PUBLIC_URL:-http://localhost:8080}/api/auth/google/callback
+      META_CLIENT_ID: ${META_CLIENT_ID:-}
+      META_CLIENT_SECRET: ${META_CLIENT_SECRET:-}
+      META_REDIRECT_URI: ${PUBLIC_URL:-http://localhost:8080}/api/auth/meta/callback
+      # lo spider gira nel servizio separato qui sotto
+      RUN_SCHEDULER: "false"
+
+  spider:
+    build: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "scraper.worker"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *backend-env
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+
+volumes:
+  db-data:

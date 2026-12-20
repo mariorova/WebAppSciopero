@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ShieldCheck, TriangleAlert, CircleCheck } from 'lucide-react';
 import Board, { FlapText } from './Board';
 import ItalyMap from './ItalyMap';
@@ -6,6 +7,7 @@ import UpcomingStrip from './UpcomingStrip';
 import NearbyPanel from './NearbyPanel';
 import WeatherSection from './WeatherSection';
 import { christmasTruce, daysFromToday, longDate, regionOf, isNational } from '../lib/strikes';
+import { usePrefs, isForMe } from '../lib/prefs';
 
 /** Stato della circolazione: titolo forte e una riga di spiegazione */
 function statusInfo(strikes) {
@@ -116,22 +118,45 @@ function MapPanel({ strikes, onOpen, goTo }) {
   );
 }
 
+/** Selettore "Per me / Tutti" in testa al tabellone */
+function ScopeSwitch({ scope, setScope, hasPrefs }) {
+  return (
+    <div className="scope-switch" role="group" aria-label="Quali scioperi mostrare">
+      {hasPrefs ? (
+        <button type="button" className={scope === 'perme' ? 'is-on' : ''} aria-pressed={scope === 'perme'} onClick={() => setScope('perme')}>
+          Per me
+        </button>
+      ) : (
+        <Link to="/account" title="Scegli le tue città e i tuoi mezzi">Per me</Link>
+      )}
+      <button type="button" className={scope === 'tutti' ? 'is-on' : ''} aria-pressed={scope === 'tutti'} onClick={() => setScope('tutti')}>
+        Tutti
+      </button>
+    </div>
+  );
+}
+
 export default function HomePage({ strikes, loading, error, onOpen, goTo }) {
   const [position, setPosition] = useState(null);
-  const next = strikes.slice(0, 10);
+  const { prefs, hasPrefs } = usePrefs();
+  const [scopeChoice, setScope] = useState(null);
+  const scope = scopeChoice || (hasPrefs ? 'perme' : 'tutti');
+  const shown = useMemo(() => (scope === 'perme' ? strikes.filter((s) => isForMe(s, prefs)) : strikes), [scope, strikes, prefs]);
+  const next = shown.slice(0, 10);
   const handlePosition = useCallback((p) => setPosition(p), []);
 
   return (
     <div className="page page-home">
       <div className="home-grid">
         <div className="home-main">
-          <StatusBar strikes={strikes} />
+          <StatusBar strikes={shown} />
 
           <Board
-            title="Prossimi scioperi"
+            title={scope === 'perme' ? 'Prossimi scioperi per te' : 'Prossimi scioperi'}
+            actions={<ScopeSwitch scope={scope} setScope={setScope} hasPrefs={hasPrefs} />}
             subtitle="Dal Ministero delle Infrastrutture e dei Trasporti e dalle aziende di trasporto"
             strikes={next}
-            ticker={strikes}
+            ticker={shown}
             loading={loading}
             onOpen={onOpen}
             empty={
@@ -143,15 +168,19 @@ export default function HomePage({ strikes, loading, error, onOpen, goTo }) {
               ) : (
                 <>
                   <FlapText text="NESSUNO SCIOPERO" />
-                  <p>Non ci sono scioperi in programma nelle prossime settimane.</p>
+                  <p>
+                    {scope === 'perme'
+                      ? 'Nessuno sciopero in programma nelle tue città per i tuoi mezzi.'
+                      : 'Non ci sono scioperi in programma nelle prossime settimane.'}
+                  </p>
                 </>
               )
             }
             footer={
-              strikes.length > next.length && (
-                <button type="button" className="text-btn" onClick={() => goTo('scioperi')}>
-                  Vedi tutti i {strikes.length} scioperi in programma
-                </button>
+              shown.length > next.length && (
+                <Link className="text-btn" to={scope === 'perme' ? '/scioperi?perme=1' : '/scioperi'}>
+                  Vedi tutti i {shown.length} scioperi {scope === 'perme' ? 'che ti riguardano' : 'in programma'}
+                </Link>
               )
             }
           />

@@ -38,6 +38,10 @@ TRENITALIA_SOURCE = "Trenitalia Infomobilità"
 TRENITALIA_URL = "https://www.trenitalia.com/it/informazioni/Infomobilita/notizie-infomobilita.html"
 ANM_SOURCE = "ANM Napoli"
 ANM_URL = "https://www.anm.it/s/notizia-home/Notizia_Home__c?language=it"
+ATM_SOURCE = "ATM Milano"
+ATM_URL = "https://www.atm.it/it/Pagine/default.aspx"
+TRENORD_SOURCE = "Trenord"
+TRENORD_URL = "https://www.trenord.it/news/trenord-informa/avvisi/"
 
 MESI = {
     "gennaio": 1, "febbraio": 2, "marzo": 3, "aprile": 4, "maggio": 5, "giugno": 6,
@@ -354,3 +358,75 @@ async def fetch_anm(page) -> list[dict]:
         news_id = await row.locator("a[data-id]").first.get_attribute("data-id") if await row.locator("a[data-id]").count() else ""
         rows.append((title, pub, news_id or ""))
     return parse_anm_rows(rows)
+
+
+# --------------------------------------------------------------------------
+# ATM Milano e Trenord (siti dinamici, richiedono Playwright)
+# --------------------------------------------------------------------------
+
+_ATM_PUB_SUFFIX = re.compile(r"\s*[-–]\s*(\d{2})/(\d{2})\s*$")
+
+
+def parse_atm_notices(notices: list[str], today: datetime | None = None) -> list[dict]:
+    """
+    notices: titoli (o testi completi) degli avvisi ATM che parlano di sciopero.
+    ATM chiude i titoli con la data di pubblicazione "- GG/MM": la usiamo come riferimento.
+    """
+    today = today or datetime.now()
+    items = []
+    for raw in notices:
+        text = _clean(raw)
+        reference = today
+        m = _ATM_PUB_SUFFIX.search(text)
+        if m:
+            day, month = int(m.group(1)), int(m.group(2))
+            year = today.year - 1 if month > today.month + 1 else today.year
+            try:
+                reference = datetime(year, month, day)
+            except ValueError:
+                pass
+            text = _ATM_PUB_SUFFIX.sub("", text)
+        if not _is_strike_notice(text):
+            continue
+        window = parse_strike_window(text, reference)
+        if not window:
+            continue
+        items.append(_item(source=ATM_SOURCE, url=ATM_URL, city="Milano", sector="TPL",
+                           text=f"ATM Milano: {text}", window=window, company="ATM MILANO"))
+    return items
+
+
+def parse_trenord_lines(lines: list[str], today: datetime | None = None) -> list[dict]:
+    today = today or datetime.now()
+    items, seen = [], set()
+    for raw in lines:
+        text = _clean(raw)
+        if text in seen or not _is_strike_notice(text):
+            continue
+        seen.add(text)
+        window = parse_strike_window(text, today)
+        if not window:
+            continue
+        items.append(_item(source=TRENORD_SOURCE, url=TRENORD_URL, city="Lombardia", sector="Ferroviario",
+                           text=f"Trenord: {text}", window=window, company="TRENORD"))
+    return items
+
+
+async def fetch_atm(page) -> list[dict]:
+    """Avvisi di sciopero nella home di ATM (titoli dei link)."""
+    await page.goto(ATM_URL, timeout=35000)
+    await page.wait_for_timeout(3000)
+    notices = []
+    for a in await page.locator("a").all():
+        txt = re.sub(r"\s+", " ", await a.inner_text()).strip()
+        if 18 <= len(txt) <= 280 and STRIKE_WORD.search(txt) and txt not in notices:
+            notices.append(txt)
+    return parse_atm_notices(notices)
+
+
+async def fetch_trenord(page) -> list[dict]:
+    await page.goto(TRENORD_URL, timeout=35000)
+    await page.wait_for_timeout(3000)
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in (await page.locator("body").inner_text()).split("\n")]
+    lines = [ln for ln in lines if len(ln) > 25 and STRIKE_WORD.search(ln)]
+    return parse_trenord_lines(lines)

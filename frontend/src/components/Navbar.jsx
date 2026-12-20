@@ -1,12 +1,12 @@
+import { NavLink, Link } from 'react-router-dom';
 import { Sun, Moon, User } from 'lucide-react';
-import NotificationDropdown from './NotificationDropdown';
 
 const TABS = [
-  { id: 'home', label: 'Tabellone' },
-  { id: 'scioperi', label: 'Tutti gli scioperi' },
-  { id: 'mappa', label: 'Mappa' },
-  { id: 'guide', label: 'Guida' },
-  { id: 'supporto', label: 'Supporto' },
+  { to: '/', label: 'Tabellone', end: true },
+  { to: '/scioperi', label: 'Tutti gli scioperi' },
+  { to: '/mappa', label: 'Mappa' },
+  { to: '/guida', label: 'Guida' },
+  { to: '/supporto', label: 'Supporto' },
 ];
 
 /** Marchio: le iniziali su due palette, come il numero di binario. */
@@ -22,37 +22,24 @@ function Wordmark() {
   );
 }
 
-export default function Navbar({
-  activeTab, setActiveTab, isDarkMode, setIsDarkMode, setIsAuthOpen,
-  isLoggedIn, email, strikes, selectedSectors, selectedCities,
-}) {
+export default function Navbar({ isDarkMode, setIsDarkMode, onLogin, isLoggedIn, email }) {
   const username = email ? email.split('@')[0] : '';
-
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <button type="button" className="brand" onClick={() => setActiveTab('home')} aria-label="ScioperiFacili, torna al tabellone">
+        <Link to="/" className="brand" aria-label="ScioperiFacili, torna al tabellone">
           <Wordmark />
-        </button>
+        </Link>
 
         <nav className="tabs" aria-label="Sezioni">
           {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={`tab ${activeTab === t.id ? 'tab--on' : ''}`}
-              aria-current={activeTab === t.id ? 'page' : undefined}
-              onClick={() => setActiveTab(t.id)}
-            >
+            <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `tab ${isActive ? 'tab--on' : ''}`}>
               {t.label}
-            </button>
+            </NavLink>
           ))}
         </nav>
 
         <div className="topbar-actions">
-          {isLoggedIn && (
-            <NotificationDropdown strikes={strikes} selectedSectors={selectedSectors} selectedCities={selectedCities} />
-          )}
           <button
             type="button"
             onClick={() => setIsDarkMode(!isDarkMode)}
@@ -61,15 +48,12 @@ export default function Navbar({
           >
             {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
           </button>
-          {isLoggedIn ? (
-            <button type="button" onClick={() => setIsAuthOpen(true)} className="account-btn" title="Gestisci account">
-              <User size={16} aria-hidden="true" />
-              <span>{username}</span>
-            </button>
-          ) : (
-            <button type="button" onClick={() => setIsAuthOpen(true)} className="btn btn--small">
-              Accedi
-            </button>
+          <NavLink to="/account" className={({ isActive }) => `account-btn ${isActive ? 'account-btn--on' : ''}`} title="Preferenze e account" aria-label={isLoggedIn ? `Account di ${username}` : 'Preferenze e account'}>
+            <User size={16} aria-hidden="true" />
+            <span>{isLoggedIn ? username : 'Preferenze'}</span>
+          </NavLink>
+          {!isLoggedIn && (
+            <button type="button" onClick={onLogin} className="btn btn--small">Accedi</button>
           )}
         </div>
       </div>

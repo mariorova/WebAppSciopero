@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { HelpCircle, ChevronDown, ChevronUp, Send } from 'lucide-react';
+import { sendReport } from '../services/api';
 
 export default function SupportPage() {
     const [openFaq, setOpenFaq] = useState(null);
@@ -10,7 +11,7 @@ export default function SupportPage() {
     const faqs = [
         {
             q: "Da dove provengono i dati sugli scioperi?",
-            a: "Ogni 2 ore leggiamo l'elenco ufficiale degli scioperi del Ministero dei Trasporti e lo confrontiamo con gli avvisi delle aziende (ATM, Trenord, Roma Mobilità per la rete ATAC, GTT, ANM e Trenitalia) e con le notizie dei giornali."
+            a: "Ogni 2 ore leggiamo l'elenco ufficiale degli scioperi del Ministero dei Trasporti e lo confrontiamo con gli avvisi delle aziende di trasporto (ATM, Trenord, Roma Mobilità per la rete ATAC, GTT, ANM e Trenitalia)."
         },
         {
             q: "Come posso filtrare gli scioperi per la mia città?",
@@ -18,7 +19,7 @@ export default function SupportPage() {
         },
         {
             q: "Il servizio di notifica e avvisi è gratuito?",
-            a: "Sì, creando un account potrai accedere a tutte le funzionalità di monitoraggio e avviso in modo completamente gratuito."
+            a: "Sì, tutto è gratuito. Puoi abbonarti al calendario degli scioperi della tua città dalla pagina Account, anche senza registrarti; con un account il sito ricorda le tue città e i tuoi mezzi."
         },
         {
             q: "Cosa devo fare se riscontri un errore in uno sciopero?",
@@ -26,12 +27,20 @@ export default function SupportPage() {
         }
     ];
 
-    const handleContactSubmit = (e) => {
+    const [sendState, setSendState] = useState({ status: 'idle', text: '' });
+
+    const handleContactSubmit = async (e) => {
         e.preventDefault();
-        alert(`Grazie ${contactName}! La tua richiesta di supporto è stata inviata con successo.`);
-        setContactName('');
-        setContactEmail('');
-        setContactMessage('');
+        setSendState({ status: 'sending', text: '' });
+        try {
+            await sendReport({ name: contactName, email: contactEmail, message: contactMessage });
+            setSendState({ status: 'sent', text: `Grazie ${contactName}, abbiamo ricevuto la tua segnalazione.` });
+            setContactName('');
+            setContactEmail('');
+            setContactMessage('');
+        } catch (err) {
+            setSendState({ status: 'error', text: err.message || 'Invio non riuscito. Riprova tra qualche minuto.' });
+        }
     };
 
     return (
@@ -114,8 +123,11 @@ export default function SupportPage() {
                     </div>
 
                     <button type="submit" className="action-btn" style={{ padding: '12px 20px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', alignSelf: 'flex-start' }}>
-                        <Send size={16} /> Invia Messaggio
+                        <Send size={16} /> {sendState.status === 'sending' ? 'Invio in corso…' : 'Invia segnalazione'}
                     </button>
+                    {sendState.text && (
+                        <p role="status" className={sendState.status === 'error' ? 'form-error' : 'form-ok'}>{sendState.text}</p>
+                    )}
                 </form>
             </div>
         </div>

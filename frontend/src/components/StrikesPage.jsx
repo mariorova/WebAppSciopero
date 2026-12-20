@@ -1,14 +1,33 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import Board, { FlapText } from './Board';
 import { X } from 'lucide-react';
 import { SECTORS, REGIONS, longDate, startOfDay } from '../lib/strikes';
+import { usePrefs, isForMe } from '../lib/prefs';
 
-export default function StrikesPage({ strikes, loading, onOpen, initialSector = '', initialDay = null }) {
-  const [place, setPlace] = useState('');
-  const [sector, setSector] = useState(initialSector);
-  const [query, setQuery] = useState('');
-  const [officialOnly, setOfficialOnly] = useState(false);
-  const [day, setDay] = useState(initialDay); // 'AAAA-MM-GG' scelto dalla fascia delle 8 settimane
+export default function StrikesPage({ strikes, loading, onOpen }) {
+  // I filtri vivono nell'indirizzo della pagina: /scioperi?citta=Roma&mezzo=TPL si può condividere
+  const [params, setParams] = useSearchParams();
+  const place = params.get('citta') || '';
+  const sector = params.get('mezzo') || '';
+  const query = params.get('q') || '';
+  const officialOnly = params.get('ufficiali') === '1';
+  const forMe = params.get('perme') === '1';
+  const day = params.get('giorno');
+  const { prefs, hasPrefs } = usePrefs();
+
+  const setFilter = (key, value) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: true });
+  };
+  const setPlace = (v) => setFilter('citta', v);
+  const setSector = (v) => setFilter('mezzo', v);
+  const setQuery = (v) => setFilter('q', v);
+  const setOfficialOnly = (v) => setFilter('ufficiali', v ? '1' : '');
+  const setForMe = (v) => setFilter('perme', v ? '1' : '');
+  const setDay = (v) => setFilter('giorno', v);
 
   const places = useMemo(() => {
     const set = new Set(REGIONS);
@@ -24,6 +43,7 @@ export default function StrikesPage({ strikes, loading, onOpen, initialSector = 
   const dayDate = day ? new Date(`${day}T12:00:00`) : null;
 
   const filtered = strikes.filter((s) => {
+    if (forMe && !isForMe(s, prefs)) return false;
     if (dayDate) {
       const t = dayDate.getTime();
       if (t < startOfDay(s.data_inizio).getTime() || t > startOfDay(s.data_fine).getTime() + 86399999) return false;
@@ -42,14 +62,8 @@ export default function StrikesPage({ strikes, loading, onOpen, initialSector = 
     return true;
   });
 
-  const resetAll = () => {
-    setPlace('');
-    setSector('');
-    setQuery('');
-    setOfficialOnly(false);
-    setDay(null);
-  };
-  const hasFilters = place || sector || query || officialOnly || day;
+  const resetAll = () => setParams(new URLSearchParams(), { replace: true });
+  const hasFilters = place || sector || query || officialOnly || day || forMe;
 
   return (
     <div className="page">
@@ -76,15 +90,21 @@ export default function StrikesPage({ strikes, loading, onOpen, initialSector = 
           <span>Azienda o sindacato</span>
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ATM, Trenitalia, USB…" />
         </label>
-        <label className="toggle">
-          <input type="checkbox" checked={officialOnly} onChange={(e) => setOfficialOnly(e.target.checked)} />
-          <span>Solo confermati dal Ministero</span>
-        </label>
+        <div className="toggles">
+          <label className="toggle">
+            <input type="checkbox" checked={forMe} onChange={(e) => setForMe(e.target.checked)} />
+            <span>Solo per me {!hasPrefs && <Link to="/account" className="toggle-hint">(scegli città e mezzi)</Link>}</span>
+          </label>
+          <label className="toggle">
+            <input type="checkbox" checked={officialOnly} onChange={(e) => setOfficialOnly(e.target.checked)} />
+            <span>Solo confermati dal Ministero</span>
+          </label>
+        </div>
 
         {dayDate && (
           <div className="day-filter">
             <span>Solo {longDate(dayDate.toISOString())}</span>
-            <button type="button" onClick={() => setDay(null)} aria-label="Togli il filtro sul giorno">
+            <button type="button" onClick={() => setDay('')} aria-label="Togli il filtro sul giorno">
               <X size={15} />
             </button>
           </div>

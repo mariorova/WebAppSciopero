@@ -6,7 +6,7 @@ export default function Footer({ updatedAt }) {
         <a href="https://scioperi.mit.gov.it/scioperi" target="_blank" rel="noreferrer">
           Osservatorio sui conflitti sindacali del Ministero dei Trasporti
         </a>
-        , integrati con gli avvisi delle aziende di trasporto e le notizie dei giornali.
+        , integrati con gli avvisi delle aziende di trasporto.
         {updatedAt && ` Ultimo aggiornamento: ${new Date(updatedAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}.`}
       </p>
       <p>
