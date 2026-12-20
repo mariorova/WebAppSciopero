@@ -184,7 +184,7 @@ def _is_live(item: dict, updates: list[dict], now: datetime) -> bool:
     return False
 
 
-def serialize(item: dict, now: datetime) -> dict:
+def serialize(item: dict, now: datetime, lang: str = "it") -> dict:
     start, end = item["data_inizio_dt"], item["data_fine_dt"]
     updates = _sorted_updates(item["aggiornamenti"])
     return {
@@ -213,7 +213,7 @@ def serialize(item: dict, now: datetime) -> dict:
         "aggiornamenti": updates,
         "ultimo_aggiornamento": next((u["pubblicato"] for u in updates if u["pubblicato"]), None),
         "in_diretta": _is_live(item, updates, now),
-        "fasce_garanzia": guarantees_for(item),
+        "fasce_garanzia": guarantees_for(item, lang),
     }
 
 
@@ -225,6 +225,7 @@ def get_scioperi(
     solo_futuri: Optional[bool] = Query(False, description="Solo gli scioperi in programma"),
     solo_ufficiali: Optional[bool] = Query(False, description="Solo gli scioperi confermati dal MIT"),
     includi_revocati: Optional[bool] = Query(True, description="Mostra anche gli scioperi revocati non ancora passati"),
+    lang: str = Query("it", pattern="^(it|en)$", description="Lingua dei testi generati dal sito (fasce di garanzia)"),
     page: int = Query(0, ge=0),
     size: int = Query(200, ge=1, le=500),
     db: Session = Depends(get_db),
@@ -234,7 +235,7 @@ def get_scioperi(
 
     results = []
     for item in build_strike_list(strikes):
-        row = serialize(item, now)
+        row = serialize(item, now, lang)
         if row["stato"] == "concluso":
             continue
         if citta:
@@ -280,16 +281,16 @@ async def trigger_spider_manually():
 
 
 @router.get("/{id}", status_code=status.HTTP_200_OK)
-def get_sciopero_detail(id: int, db: Session = Depends(get_db)):
+def get_sciopero_detail(id: int, lang: str = Query("it", pattern="^(it|en)$"), db: Session = Depends(get_db)):
     """Dettaglio pubblico di uno sciopero, nello stesso formato dell'elenco."""
     # Si costruisce l'elenco completo perché la scheda mostra anche le conferme e gli avvisi
     # delle aziende agganciati a questo sciopero.
     strikes = db.query(Strike).options(joinedload(Strike.source)).all()
     for item in build_strike_list(strikes):
         if item["id_sciopero"] == id:
-            return serialize(item, datetime.now())
+            return serialize(item, datetime.now(), lang)
     # un avviso agganciato a uno sciopero ufficiale: si mostra lo sciopero ufficiale
     for item in build_strike_list(strikes):
         if any(u["id"] == id for u in item["aggiornamenti"]):
-            return serialize(item, datetime.now())
+            return serialize(item, datetime.now(), lang)
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sciopero non trovato")

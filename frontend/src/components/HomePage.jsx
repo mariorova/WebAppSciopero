@@ -6,7 +6,9 @@ import ItalyMap from './ItalyMap';
 import UpcomingStrip from './UpcomingStrip';
 import NearbyPanel from './NearbyPanel';
 import WeatherSection from './WeatherSection';
-import { activeOnly, christmasTruce, daysFromToday, longDate, regionOf, isNational } from '../lib/strikes';
+import ErrorBoundary from './ErrorBoundary';
+import { activeOnly, christmasTruce, daysFromToday, dayDate, longDate, placeName, regionOf, isNational } from '../lib/strikes';
+import { locale, tr, useLang } from '../lib/i18n';
 import { usePrefs, isForMe } from '../lib/prefs';
 
 /** Stato della circolazione: titolo forte e una riga di spiegazione */
@@ -16,8 +18,10 @@ function statusInfo(strikes) {
     return {
       tone: 'live',
       Icon: TriangleAlert,
-      title: live.length === 1 ? 'C’è uno sciopero in corso' : `${live.length} scioperi in corso adesso`,
-      detail: 'Apri il tabellone per vedere dove e fino a che ora.',
+      title: live.length === 1
+        ? tr('C’è uno sciopero in corso', 'A strike is on right now')
+        : tr(`${live.length} scioperi in corso adesso`, `${live.length} strikes on right now`),
+      detail: tr('Apri il tabellone per vedere dove e fino a che ora.', 'Check the board to see where and until when.'),
     };
   }
   const truce = christmasTruce();
@@ -25,15 +29,18 @@ function statusInfo(strikes) {
     return {
       tone: 'ok',
       Icon: ShieldCheck,
-      title: 'Tregua natalizia',
-      detail: `Fino a ${longDate(truce.end.toISOString())} gli scioperi nei trasporti passeggeri non sono ammessi.`,
+      title: tr('Tregua natalizia', 'Christmas strike truce'),
+      detail: tr(
+        `Fino a ${longDate(truce.end.toISOString())} gli scioperi nei trasporti passeggeri non sono ammessi.`,
+        `Until ${longDate(truce.end.toISOString())} strikes in passenger transport are not allowed.`,
+      ),
     };
   }
   return {
     tone: 'ok',
     Icon: CircleCheck,
-    title: 'Circolazione regolare',
-    detail: 'Nessuno sciopero in corso in questo momento.',
+    title: tr('Circolazione regolare', 'Services running normally'),
+    detail: tr('Nessuno sciopero in corso in questo momento.', 'No strikes are on at the moment.'),
   };
 }
 
@@ -54,22 +61,22 @@ function StatusBar({ strikes }) {
 
       {next && (
         <div className="status-countdown">
-          <p className="status-countdown-label">Prossimo sciopero</p>
+          <p className="status-countdown-label">{tr('Prossimo sciopero', 'Next strike')}</p>
           <div className="status-countdown-value">
             {days <= 0 ? (
-              <FlapText text="OGGI" />
+              <FlapText text={tr('OGGI', 'TODAY')} />
             ) : days === 1 ? (
-              <FlapText text="DOMANI" />
+              <FlapText text={tr('DOMANI', 'TOMORROW')} />
             ) : (
               <>
                 <FlapText text={String(days).padStart(2, '0')} />
-                <span>giorni</span>
+                <span>{tr('giorni', 'days')}</span>
               </>
             )}
           </div>
           <p className="status-countdown-date">
-            {new Date(next.data_inizio).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}
-            {next.citta && ` · ${next.citta}`}
+            {dayDate(next.data_inizio)}
+            {next.citta && ` · ${placeName(next.citta)}`}
           </p>
         </div>
       )}
@@ -87,8 +94,8 @@ function MapPanel({ strikes, onOpen, goTo }) {
   return (
     <section className="side-panel map-side" aria-labelledby="map-side-title">
       <header className="side-head">
-        <h2 id="map-side-title">Dove si sciopera</h2>
-        <button type="button" className="text-btn" onClick={() => goTo('mappa', { region })}>Mappa completa</button>
+        <h2 id="map-side-title">{tr('Dove si sciopera', 'Where strikes are')}</h2>
+        <button type="button" className="text-btn" onClick={() => goTo('mappa', { region })}>{tr('Mappa completa', 'Full map')}</button>
       </header>
       <ItalyMap strikes={strikes} selected={region} onSelect={setRegion} />
       {region ? (
@@ -96,23 +103,23 @@ function MapPanel({ strikes, onOpen, goTo }) {
           {regional.slice(0, 5).map((s) => (
             <li key={s.id_sciopero}>
               <button type="button" onClick={() => onOpen(s)}>
-                <span className="mini-date">{new Date(s.data_inizio).toLocaleDateString('it-IT', { day: '2-digit', month: 'short' })}</span>
+                <span className="mini-date">{new Date(s.data_inizio).toLocaleDateString(locale(), { day: '2-digit', month: 'short' })}</span>
                 <span className="mini-what">{s.azienda || s.descrizione_sintetica}</span>
-                <span className="mini-where">{s.citta}</span>
+                <span className="mini-where">{placeName(s.citta)}</span>
               </button>
             </li>
           ))}
           {regional.length > 5 && (
             <li>
               <button type="button" className="text-btn" onClick={() => goTo('mappa', { region })}>
-                Altri {regional.length - 5} in {region}
+                {tr(`Altri ${regional.length - 5} in ${region}`, `${regional.length - 5} more in ${region}`)}
               </button>
             </li>
           )}
-          {regional.length === 0 && <li className="mini-empty">Nessuno sciopero in programma in {region}.</li>}
+          {regional.length === 0 && <li className="mini-empty">{tr(`Nessuno sciopero in programma in ${region}.`, `No strikes scheduled in ${region}.`)}</li>}
         </ul>
       ) : (
-        <p className="fine-print">Tocca una regione per vedere i suoi scioperi.</p>
+        <p className="fine-print">{tr('Tocca una regione per vedere i suoi scioperi.', 'Tap a region to see its strikes.')}</p>
       )}
     </section>
   );
@@ -121,22 +128,23 @@ function MapPanel({ strikes, onOpen, goTo }) {
 /** Selettore "Per me / Tutti" in testa al tabellone */
 function ScopeSwitch({ scope, setScope, hasPrefs }) {
   return (
-    <div className="scope-switch" role="group" aria-label="Quali scioperi mostrare">
+    <div className="scope-switch" role="group" aria-label={tr('Quali scioperi mostrare', 'Which strikes to show')}>
       {hasPrefs ? (
         <button type="button" className={scope === 'perme' ? 'is-on' : ''} aria-pressed={scope === 'perme'} onClick={() => setScope('perme')}>
-          Per me
+          {tr('Per me', 'For me')}
         </button>
       ) : (
-        <Link to="/account" title="Scegli le tue città e i tuoi mezzi">Per me</Link>
+        <Link to="/account" title={tr('Scegli le tue città e i tuoi mezzi', 'Choose your cities and transport')}>{tr('Per me', 'For me')}</Link>
       )}
       <button type="button" className={scope === 'tutti' ? 'is-on' : ''} aria-pressed={scope === 'tutti'} onClick={() => setScope('tutti')}>
-        Tutti
+        {tr('Tutti', 'All')}
       </button>
     </div>
   );
 }
 
 export default function HomePage({ strikes, loading, error, onOpen, goTo }) {
+  const { t } = useLang();
   const [position, setPosition] = useState(null);
   const { prefs, hasPrefs } = usePrefs();
   const [scopeChoice, setScope] = useState(null);
@@ -155,9 +163,9 @@ export default function HomePage({ strikes, loading, error, onOpen, goTo }) {
           <StatusBar strikes={shownActive} />
 
           <Board
-            title={scope === 'perme' ? 'Prossimi scioperi per te' : 'Prossimi scioperi'}
+            title={scope === 'perme' ? t('Prossimi scioperi per te', 'Upcoming strikes for you') : t('Prossimi scioperi', 'Upcoming strikes')}
             actions={<ScopeSwitch scope={scope} setScope={setScope} hasPrefs={hasPrefs} />}
-            subtitle="Dal Ministero delle Infrastrutture e dei Trasporti e dalle aziende di trasporto"
+            subtitle={t('Dal Ministero delle Infrastrutture e dei Trasporti e dalle aziende di trasporto', 'From the Italian Ministry of Transport and the transport operators')}
             strikes={next}
             ticker={shown}
             loading={loading}
@@ -165,16 +173,16 @@ export default function HomePage({ strikes, loading, error, onOpen, goTo }) {
             empty={
               error ? (
                 <>
-                  <FlapText text="SERVIZIO SOSPESO" />
-                  <p>{error} Avvia il backend e ricarica la pagina.</p>
+                  <FlapText text={t('SERVIZIO SOSPESO', 'SERVICE SUSPENDED')} />
+                  <p>{error} {t('Avvia il backend e ricarica la pagina.', 'Start the backend and reload the page.')}</p>
                 </>
               ) : (
                 <>
-                  <FlapText text="NESSUNO SCIOPERO" />
+                  <FlapText text={t('NESSUNO SCIOPERO', 'NO STRIKES')} />
                   <p>
                     {scope === 'perme'
-                      ? 'Nessuno sciopero in programma nelle tue città per i tuoi mezzi.'
-                      : 'Non ci sono scioperi in programma nelle prossime settimane.'}
+                      ? t('Nessuno sciopero in programma nelle tue città per i tuoi mezzi.', 'No strikes scheduled in your cities for your transport.')
+                      : t('Non ci sono scioperi in programma nelle prossime settimane.', 'No strikes scheduled in the coming weeks.')}
                   </p>
                 </>
               )
@@ -182,25 +190,35 @@ export default function HomePage({ strikes, loading, error, onOpen, goTo }) {
             footer={
               shown.length > next.length && (
                 <Link className="text-btn" to={scope === 'perme' ? '/scioperi?perme=1' : '/scioperi'}>
-                  Vedi tutti i {shownActive.length} scioperi {scope === 'perme' ? 'che ti riguardano' : 'in programma'}
+                  {scope === 'perme'
+                    ? t(`Vedi tutti i ${shownActive.length} scioperi che ti riguardano`, `See all ${shownActive.length} strikes that affect you`)
+                    : t(`Vedi tutti i ${shownActive.length} scioperi in programma`, `See all ${shownActive.length} scheduled strikes`)}
                 </Link>
               )
             }
           />
         </div>
 
-        <aside className="home-left" aria-label="Fermate vicine">
-          <NearbyPanel strikes={active} onPosition={handlePosition} onOpenRegion={(r) => goTo('mappa', { region: r })} />
+        <aside className="home-left" aria-label={t('Fermate vicine', 'Stops near you')}>
+          <ErrorBoundary name="fermate vicine">
+            <NearbyPanel strikes={active} onPosition={handlePosition} onOpenRegion={(r) => goTo('mappa', { region: r })} />
+          </ErrorBoundary>
         </aside>
 
-        <aside className="home-right" aria-label="Mappa degli scioperi">
-          <MapPanel strikes={active} onOpen={onOpen} goTo={goTo} />
+        <aside className="home-right" aria-label={t('Mappa degli scioperi', 'Strike map')}>
+          <ErrorBoundary name="mappa">
+            <MapPanel strikes={active} onOpen={onOpen} goTo={goTo} />
+          </ErrorBoundary>
         </aside>
       </div>
 
-      {active.length > 0 && <UpcomingStrip strikes={active} onPickDay={(day) => goTo('scioperi', { day })} />}
+      <ErrorBoundary name="prossime settimane">
+        {active.length > 0 && <UpcomingStrip strikes={active} onPickDay={(day) => goTo('scioperi', { day })} />}
+      </ErrorBoundary>
 
-      <WeatherSection strikes={active} position={position} />
+      <ErrorBoundary name="meteo">
+        <WeatherSection strikes={active} position={position} />
+      </ErrorBoundary>
     </div>
   );
 }

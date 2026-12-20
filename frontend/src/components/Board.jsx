@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import SectorIcon from './SectorIcon';
 import { boardDate, boardWeekday, boardStatus, clock, placeLabel, sectorBoardLabel, timeWindow } from '../lib/strikes';
+import { tr } from '../lib/i18n';
 
 /** Testo a palette: ogni carattere è una tessera del tabellone. */
 export function FlapText({ text, length, delay = 0, tone }) {
@@ -56,12 +57,12 @@ function BoardRow({ strike, index, onOpen }) {
         <span className="col col-company">
           <span className="company-icon"><SectorIcon sector={strike.settore} size={13} /></span>
           {strike.azienda || strike.descrizione_sintetica}
-          {!strike.ufficiale && <span className="unverified">da verificare</span>}
+          {!strike.ufficiale && <span className="unverified">{tr('da verificare', 'unconfirmed')}</span>}
         </span>
         <span className={`col col-status status--${status.tone}`}>
           {status.tone === 'live' && <span className="live-dot" aria-hidden="true" />}
           {status.text}
-          {strike.in_diretta && <span className="live-updates">Avvisi di oggi</span>}
+          {strike.in_diretta && <span className="live-updates">{tr('Avvisi di oggi', 'Today’s updates')}</span>}
         </span>
       </button>
     </li>
@@ -81,8 +82,8 @@ export function Ticker({ strikes }) {
   // velocità costante: ~7 caratteri al secondo
   const duration = Math.max(30, Math.round(text.length / 7));
   return (
-    <div className="ticker" role="note" aria-label={`Avviso ai viaggiatori. ${messages.join('. ')}`}>
-      <span className="ticker-label" aria-hidden="true">Avviso ai viaggiatori</span>
+    <div className="ticker" role="note" aria-label={`${tr('Avviso ai viaggiatori', 'Passenger notice')}. ${messages.join('. ')}`}>
+      <span className="ticker-label" aria-hidden="true">{tr('Avviso ai viaggiatori', 'Passenger notice')}</span>
       <div className="ticker-window" aria-hidden="true">
         <div className="ticker-track" style={{ '--ticker-duration': `${duration}s` }}>
           <span>{text}</span>
@@ -114,17 +115,17 @@ export default function Board({ strikes, title, subtitle, onOpen, empty, footer,
       </header>
 
       <div className="board-columns" aria-hidden="true">
-        <span className="col col-date">Data</span>
-        <span className="col col-time">Orario</span>
-        <span className="col col-place">Dove</span>
-        <span className="col col-sector">Mezzo</span>
-        <span className="col col-company">Azienda</span>
-        <span className="col col-status">Stato</span>
+        <span className="col col-date">{tr('Data', 'Date')}</span>
+        <span className="col col-time">{tr('Orario', 'Time')}</span>
+        <span className="col col-place">{tr('Dove', 'Where')}</span>
+        <span className="col col-sector">{tr('Mezzo', 'Transport')}</span>
+        <span className="col col-company">{tr('Azienda', 'Operator')}</span>
+        <span className="col col-status">{tr('Stato', 'Status')}</span>
       </div>
 
       {loading ? (
         <div className="board-empty">
-          <FlapText text="AGGIORNAMENTO" />
+          <FlapText text={tr('AGGIORNAMENTO', 'UPDATING')} />
         </div>
       ) : strikes.length === 0 ? (
         <div className="board-empty">{empty}</div>

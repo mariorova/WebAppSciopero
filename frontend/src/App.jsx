@@ -9,6 +9,7 @@ import '@fontsource/barlow-condensed/700.css';
 
 import { getStrikes, getMe, saveToken, clearSession, deleteMe } from './services/api';
 import { PrefsProvider, usePageTitle } from './lib/prefs';
+import { useLang } from './lib/i18n';
 import Navbar from './components/Navbar';
 import HomePage from './components/HomePage';
 import StrikesPage from './components/StrikesPage';
@@ -18,6 +19,7 @@ import SupportGuidePage from './components/SupportGuidePage';
 import StrikeDetailModal from './components/StrikeDetailModal';
 import AuthModal from './components/AuthModal';
 import Footer from './components/Footer';
+import ErrorBoundary from './components/ErrorBoundary';
 import StrikePage from './pages/StrikePage';
 import AccountPage from './pages/AccountPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -49,6 +51,7 @@ function StrikeModalRoute({ strikes, onClose, isLoggedIn, onRequestLogin }) {
 }
 
 function App() {
+  const { t, lang } = useLang();
   const navigate = useNavigate();
   const location = useLocation();
   const background = location.state?.background;
@@ -101,16 +104,18 @@ function App() {
       })
       .catch((err) => {
         console.error('Errore nel recupero degli scioperi:', err);
-        setError('Il server dei dati non risponde.');
+        setError(t('Il server dei dati non risponde.', 'The data server is not responding.'));
       })
       .finally(() => setLoading(false));
-  }, []);
+    // la lingua cambia i testi generati dal server (fasce di garanzia): si ricarica
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
 
   // Primo caricamento e aggiornamento ogni 5 minuti
   useEffect(() => {
     loadStrikes();
-    const t = setInterval(loadStrikes, 5 * 60 * 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(loadStrikes, 5 * 60 * 1000);
+    return () => clearInterval(timer);
   }, [loadStrikes]);
 
   // Cambio pagina: si torna in cima (non quando si apre o chiude una scheda sopra la pagina)
@@ -151,7 +156,10 @@ function App() {
   };
 
   const handleDeleteAccount = async () => {
-    if (!window.confirm('Vuoi eliminare il tuo account? Verranno cancellati anche i tuoi voti e le preferenze salvate. Non si può annullare.')) {
+    if (!window.confirm(t(
+      'Vuoi eliminare il tuo account? Verranno cancellati anche i tuoi voti e le preferenze salvate. Non si può annullare.',
+      'Delete your account? Your votes and saved preferences will be deleted too. This cannot be undone.',
+    ))) {
       return;
     }
     try {
@@ -159,9 +167,9 @@ function App() {
       handleLogout();
       setIsAuthOpen(false);
       navigate('/');
-      alert('Account eliminato.');
+      alert(t('Account eliminato.', 'Account deleted.'));
     } catch (err) {
-      alert(err.message || "Impossibile eliminare l'account. Riprova più tardi.");
+      alert(err.message || t("Impossibile eliminare l'account. Riprova più tardi.", 'The account could not be deleted. Try again later.'));
     }
   };
 
@@ -175,7 +183,7 @@ function App() {
   return (
     <PrefsProvider isLoggedIn={isLoggedIn}>
       <div className="app">
-        <a className="skip-link" href="#contenuto">Vai al contenuto</a>
+        <a className="skip-link" href="#contenuto">{t('Vai al contenuto', 'Skip to content')}</a>
         <Navbar
           isDarkMode={isDarkMode}
           setIsDarkMode={setIsDarkMode}
@@ -185,17 +193,19 @@ function App() {
         />
 
         <main id="contenuto" className={`main ${(background || location).pathname === '/' ? 'main--wide' : ''}`}>
+          {/* se una pagina va in errore resta visibile il resto del sito; cambiando pagina si riparte */}
+          <ErrorBoundary key={(background || location).pathname} name="pagina" fallback="message">
           <Routes location={background || location}>
             <Route path="/" element={<Titled title=""><HomePage {...pageProps} goTo={goTo} /></Titled>} />
-            <Route path="/scioperi" element={<Titled title="Tutti gli scioperi"><StrikesPage {...pageProps} /></Titled>} />
-            <Route path="/mappa" element={<Titled title="Mappa degli scioperi"><MapPage {...pageProps} /></Titled>} />
+            <Route path="/scioperi" element={<Titled title={t('Tutti gli scioperi', 'All strikes')}><StrikesPage {...pageProps} /></Titled>} />
+            <Route path="/mappa" element={<Titled title={t('Mappa degli scioperi', 'Strike map')}><MapPage {...pageProps} /></Titled>} />
             <Route path="/mappa/:regione" element={<MapPage {...pageProps} />} />
             <Route
               path="/sciopero/:id"
               element={<StrikePage strikes={strikes} isLoggedIn={isLoggedIn} onRequestLogin={requestLogin} />}
             />
-            <Route path="/guida" element={<Titled title="Guida"><div className="page legacy-page"><SupportGuidePage /></div></Titled>} />
-            <Route path="/supporto" element={<Titled title="Supporto"><div className="page legacy-page"><SupportPage /></div></Titled>} />
+            <Route path="/guida" element={<SupportGuidePage />} />
+            <Route path="/supporto" element={<SupportPage />} />
             <Route
               path="/account"
               element={
@@ -211,6 +221,7 @@ function App() {
             />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
+          </ErrorBoundary>
 
           {background && (
             <Routes>

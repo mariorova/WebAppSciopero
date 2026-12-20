@@ -93,6 +93,35 @@ ENAC = Rule(
     fonte_nome="Voli garantiti ENAC",
 )
 
+# Testi in inglese per ogni ente (il sito li usa con ?lang=en)
+EN = {
+    "atm": {"ente": "ATM Milan", "mezzi": "Metro, buses and trams", "fonte_nome": "ATM notices"},
+    "atac": {"ente": "ATAC Rome", "mezzi": "Metro, buses, trams and urban railways",
+             "nota": "Bus routes run by other companies may operate normally.", "fonte_nome": "Rome travel updates"},
+    "gtt": {"ente": "GTT Turin", "mezzi": "Metro, city buses and trams",
+            "nota": "Journeys that start before the end of the window reach their destination.",
+            "fonte_nome": "GTT notices", "extra": {"Extraurbano e linee SFM": "Suburban buses and SFM lines"}},
+    "anm": {"ente": "ANM Naples", "mezzi": "Buses, trams and trolleybuses",
+            "nota": "Metro Line 1, Line 6 and the funiculars have different first and last runs for each strike: "
+                    "you will find them in the ANM notice.", "fonte_nome": "ANM notices"},
+    "trenitalia": {"ente": "Trenitalia regional", "mezzi": "Regional trains",
+                   "nota": "Only the trains in your region's guaranteed list run, not every train in the window. "
+                           "Frecce and Intercity have a national list of guaranteed trains.",
+                   "fonte_nome": "Trenitalia guaranteed trains"},
+    "trenord": {"ente": "Trenord", "mezzi": "Regional trains in Lombardy",
+                "nota": "The list of guaranteed trains is on the Trenord website.", "fonte_nome": "Trenord notices"},
+    "italo": {"ente": "Italo", "mezzi": "High-speed trains",
+              "nota": "Italo publishes its own list of guaranteed trains for every strike.", "fonte_nome": "Italo website"},
+    "enac": {"ente": "Air travel (ENAC)", "mezzi": "Flights",
+             "nota": "Flights scheduled to depart in these windows operate, plus those on ENAC's list of guaranteed flights.",
+             "fonte_nome": "ENAC guaranteed flights"},
+}
+HOLIDAY_NOTE = {
+    "it": "Nei giorni festivi le fasce possono essere diverse o non previste: controlla l'avviso dell'azienda.",
+    "en": "On Sundays and public holidays the windows may differ or not apply: check the operator's notice.",
+}
+START_OF_SERVICE = {"it": "Inizio servizio", "en": "Start of service"}
+
 CITY_RULES = {"milano": ATM, "roma": ATAC, "torino": GTT, "napoli": ANM}
 CITY_REGION = {"milano": "Lombardia", "roma": "Lazio", "torino": "Piemonte", "napoli": "Campania"}
 ENTITY_RULES = {"atm": ATM, "atac": ATAC, "gtt": GTT, "anm": ANM}
@@ -225,8 +254,8 @@ def _short(value: str) -> str:
     return value[1:] if value.startswith("0") else value  # "06:00" -> "6:00"
 
 
-def _label(w: Window) -> str:
-    start = "Inizio servizio" if w[0] is None else _short(w[0])
+def _label(w: Window, lang: str = "it") -> str:
+    start = START_OF_SERVICE[lang] if w[0] is None else _short(w[0])
     return f"{start} – {_short(w[1])}"
 
 
@@ -248,12 +277,13 @@ def main_day(start: datetime, end: datetime) -> date:
     return (start + (end - start) / 2).date()
 
 
-def guarantees_for(item: dict) -> dict | None:
+def guarantees_for(item: dict, lang: str = "it") -> dict | None:
     """
     Fasce garantite per uno sciopero, nel formato mostrato dalla scheda:
     {"giorno": "feriale"|"festivo", "senza_fasce": bool, "enti": [{ente, mezzi, fasce, altre, nota, fonte}]}
-    Restituisce None se non abbiamo dati per le aziende coinvolte.
+    Restituisce None se non abbiamo dati per le aziende coinvolte. lang: "it" oppure "en".
     """
+    lang = lang if lang in ("it", "en") else "it"
     if item.get("revocato"):
         return None
     rules = rules_for(item)
@@ -265,22 +295,25 @@ def guarantees_for(item: dict) -> dict | None:
 
     enti = []
     for rule in rules:
+        en = EN.get(rule.key, {}) if lang == "en" else {}
         windows = rule.festivi if festivo else rule.feriali
-        nota = rule.nota
+        nota = en.get("nota", rule.nota) if rule.nota else None
         if festivo and rule.festivi is None and rule.feriali:
             windows = ()
-            nota = "Nei giorni festivi le fasce possono essere diverse o non previste: controlla l'avviso dell'azienda."
+            nota = HOLIDAY_NOTE[lang]
         # uno sciopero di poche ore che non tocca nessuna fascia: le fasce non servono
         if timed and windows and not _overlaps(windows, start, end):
             continue
+        extra_names = en.get("extra", {})
         enti.append({
-            "ente": rule.ente,
-            "mezzi": rule.mezzi,
-            "fasce": [_label(w) for w in windows or ()],
-            "altre": [{"mezzi": m, "fasce": [_label(w) for w in ws]} for m, ws in rule.extra] if not festivo else [],
+            "ente": en.get("ente", rule.ente),
+            "mezzi": en.get("mezzi", rule.mezzi),
+            "fasce": [_label(w, lang) for w in windows or ()],
+            "altre": [{"mezzi": extra_names.get(m, m), "fasce": [_label(w, lang) for w in ws]} for m, ws in rule.extra]
+                     if not festivo else [],
             "nota": nota,
             "fonte": rule.fonte,
-            "fonte_nome": rule.fonte_nome or rule.ente,
+            "fonte_nome": en.get("fonte_nome", rule.fonte_nome or rule.ente),
             "zona": rule.zona,
         })
     if not enti:

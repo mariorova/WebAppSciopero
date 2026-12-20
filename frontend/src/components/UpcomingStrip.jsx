@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
 import { startOfDay } from '../lib/strikes';
+import { locale, tr } from '../lib/i18n';
 
 const DAYS = 56; // 8 settimane
-const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const monthName = (d) => d.toLocaleDateString(locale(), { month: 'long' });
+const dayMonth = (d) => d.toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
 
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -41,12 +43,15 @@ export default function UpcomingStrip({ strikes, onPickDay }) {
   return (
     <section className="strip" aria-labelledby="strip-title">
       <div className="strip-head">
-        <h2 id="strip-title">Le prossime 8 settimane</h2>
+        <h2 id="strip-title">{tr('Le prossime 8 settimane', 'The next 8 weeks')}</h2>
         <p>
           {busiest.count > 0
-            ? `Il giorno più difficile è ${busiest.date.getDate()} ${MESI[busiest.date.getMonth()]}, con ${busiest.count} scioperi.`
-            : 'Nessuno sciopero in programma nelle prossime 8 settimane.'}
-          {' '}Tocca un giorno per vedere i suoi scioperi.
+            ? tr(
+              `Il giorno più difficile è ${dayMonth(busiest.date)}, con ${busiest.count} scioperi.`,
+              `The busiest day is ${dayMonth(busiest.date)}, with ${busiest.count} ${busiest.count === 1 ? 'strike' : 'strikes'}.`,
+            )
+            : tr('Nessuno sciopero in programma nelle prossime 8 settimane.', 'No strikes scheduled in the next 8 weeks.')}
+          {' '}{tr('Tocca un giorno per vedere i suoi scioperi.', 'Tap a day to see its strikes.')}
         </p>
       </div>
 
@@ -55,7 +60,10 @@ export default function UpcomingStrip({ strikes, onPickDay }) {
           {days.map((d, i) => {
             const weekend = d.date.getDay() === 0 || d.date.getDay() === 6;
             const firstOfMonth = d.date.getDate() === 1 || i === 0;
-            const label = `${d.date.getDate()} ${MESI[d.date.getMonth()]}: ${d.count ? `${d.count} ${d.count === 1 ? 'sciopero' : 'scioperi'}` : 'nessuno sciopero'}${inTruce(d.date) ? ', tregua natalizia' : ''}`;
+            const count = d.count
+              ? `${d.count} ${d.count === 1 ? tr('sciopero', 'strike') : tr('scioperi', 'strikes')}`
+              : tr('nessuno sciopero', 'no strikes');
+            const label = `${dayMonth(d.date)}: ${count}${inTruce(d.date) ? tr(', tregua natalizia', ', Christmas truce') : ''}`;
             return (
               <li
                 key={d.key}
@@ -66,7 +74,7 @@ export default function UpcomingStrip({ strikes, onPickDay }) {
                   i === 0 && 'strip-day--today',
                 ].filter(Boolean).join(' ')}
               >
-                {firstOfMonth && <span className="strip-month">{i === 0 ? 'oggi' : MESI[d.date.getMonth()]}</span>}
+                {firstOfMonth && <span className="strip-month">{i === 0 ? tr('oggi', 'today') : monthName(d.date)}</span>}
                 <button
                   type="button"
                   disabled={!d.count}
@@ -85,7 +93,7 @@ export default function UpcomingStrip({ strikes, onPickDay }) {
 
       {hasTruce && (
         <p className="strip-legend">
-          <i aria-hidden="true" /> Tregua natalizia: scioperi nei trasporti passeggeri non ammessi
+          <i aria-hidden="true" /> {tr('Tregua natalizia: scioperi nei trasporti passeggeri non ammessi', 'Christmas truce: no strikes allowed in passenger transport')}
         </p>
       )}
     </section>

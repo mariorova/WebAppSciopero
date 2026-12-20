@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import italy from '../data/italy-regions.json';
 import { regionOf, isNational } from '../lib/strikes';
+import { tr } from '../lib/i18n';
 
 /**
  * Mappa delle regioni colorate in base al numero di scioperi in programma.
@@ -25,7 +26,7 @@ export default function ItalyMap({ strikes, selected, onSelect }) {
 
   return (
     <div className="italy-map">
-      <svg viewBox={italy.viewBox} role="group" aria-label="Mappa degli scioperi per regione">
+      <svg viewBox={italy.viewBox} role="group" aria-label={tr('Mappa degli scioperi per regione', 'Map of strikes by region')}>
         {Object.entries(italy.regions).map(([name, r]) => {
           const n = counts[name] || 0;
           return (
@@ -36,7 +37,7 @@ export default function ItalyMap({ strikes, selected, onSelect }) {
               tabIndex={0}
               role="button"
               aria-pressed={selected === name}
-              aria-label={`${name}: ${n} ${n === 1 ? 'sciopero' : 'scioperi'}`}
+              aria-label={`${name}: ${n} ${n === 1 ? tr('sciopero', 'strike') : tr('scioperi', 'strikes')}`}
               onMouseEnter={() => setHover(name)}
               onMouseLeave={() => setHover(null)}
               onFocus={() => setHover(name)}
@@ -65,22 +66,26 @@ export default function ItalyMap({ strikes, selected, onSelect }) {
           <>
             <strong>{shown}</strong>
             <span>
-              {counts[shown] || 0} {counts[shown] === 1 ? 'sciopero locale' : 'scioperi locali'}
-              {nationalCount > 0 && ` + ${nationalCount} nazionali`}
+              {counts[shown] || 0} {counts[shown] === 1 ? tr('sciopero locale', 'local strike') : tr('scioperi locali', 'local strikes')}
+              {nationalCount > 0 && tr(` + ${nationalCount} nazionali`, ` + ${nationalCount} nationwide`)}
             </span>
           </>
         ) : (
           <>
-            <strong>Tutta Italia</strong>
-            <span>{nationalCount} {nationalCount === 1 ? 'sciopero nazionale' : 'scioperi nazionali'} valgono ovunque</span>
+            <strong>{tr('Tutta Italia', 'All of Italy')}</strong>
+            <span>
+              {nationalCount === 1
+                ? tr('1 sciopero nazionale vale ovunque', '1 nationwide strike applies everywhere')
+                : tr(`${nationalCount} scioperi nazionali valgono ovunque`, `${nationalCount} nationwide strikes apply everywhere`)}
+            </span>
           </>
         )}
       </div>
 
       <div className="map-legend" aria-hidden="true">
-        <span>Meno</span>
+        <span>{tr('Meno', 'Fewer')}</span>
         {[1, 2, 3, 4].map((l) => <i key={l} className={`swatch region--l${l}`} />)}
-        <span>Più scioperi</span>
+        <span>{tr('Più scioperi', 'More strikes')}</span>
       </div>
     </div>
   );

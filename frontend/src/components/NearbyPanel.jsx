@@ -4,6 +4,7 @@ import { FlapText } from './Board';
 import { getNearbyStops } from '../services/api';
 import { regionOf, isNational } from '../lib/strikes';
 import { isPassenger } from '../lib/prefs';
+import { locale, tr, useLang } from '../lib/i18n';
 
 const MODE_ICONS = {
   treno: TrainFront,
@@ -15,7 +16,17 @@ const MODE_ICONS = {
   aereo: Plane,
 };
 
-const km = (d) => `${d.toLocaleString('it-IT', { minimumFractionDigits: d < 10 ? 1 : 0, maximumFractionDigits: d < 1 ? 2 : 1 })} km`;
+const MODE_LABELS = {
+  treno: ['Treni', 'Trains'],
+  metro: ['Metropolitana', 'Metro'],
+  tram: ['Tram', 'Trams'],
+  bus: ['Bus', 'Buses'],
+  nave: ['Traghetti', 'Ferries'],
+  funicolare: ['Funicolari e funivie', 'Funiculars and cable cars'],
+  aereo: ['Aeroporti', 'Airports'],
+};
+
+const km = (d) => `${d.toLocaleString(locale(), { minimumFractionDigits: d < 10 ? 1 : 0, maximumFractionDigits: d < 1 ? 2 : 1 })} km`;
 
 /** Link di Google Maps che apre la navigazione verso la fermata: a piedi se è vicina. */
 function mapsLink(stop) {
@@ -39,6 +50,7 @@ function localStrikes(strikes, luogo) {
 }
 
 export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
+  const { t } = useLang();
   const [status, setStatus] = useState('idle'); // idle | locating | loading | ready | denied | error
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -46,7 +58,7 @@ export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
   const locate = useCallback(() => {
     if (!('geolocation' in navigator)) {
       setStatus('error');
-      setError('Questo browser non permette di leggere la posizione.');
+      setError(tr('Questo browser non permette di leggere la posizione.', 'This browser cannot read your location.'));
       return;
     }
     setStatus('locating');
@@ -67,7 +79,7 @@ export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
         if (err.code === err.PERMISSION_DENIED) {
           setStatus('denied');
         } else {
-          setError('Non è stato possibile trovare la tua posizione. Riprova tra poco.');
+          setError(tr('Non è stato possibile trovare la tua posizione. Riprova tra poco.', 'We could not find your location. Try again in a moment.'));
           setStatus('error');
         }
       },
@@ -92,9 +104,9 @@ export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
   return (
     <section className="side-panel nearby" aria-labelledby="nearby-title">
       <header className="side-head">
-        <h2 id="nearby-title">Vicino a te</h2>
+        <h2 id="nearby-title">{t('Vicino a te', 'Near you')}</h2>
         {status === 'ready' && (
-          <button type="button" className="icon-btn icon-btn--small" onClick={locate} aria-label="Aggiorna le fermate vicine">
+          <button type="button" className="icon-btn icon-btn--small" onClick={locate} aria-label={t('Aggiorna le fermate vicine', 'Refresh nearby stops')}>
             <RefreshCw size={15} />
           </button>
         )}
@@ -103,33 +115,37 @@ export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
       {(status === 'idle' || status === 'denied') && (
         <div className="nearby-intro">
           <p>
-            Condividi la tua posizione per vedere stazioni e fermate di treni, metro, tram, bus e traghetti
-            entro 10 km, con la distanza e la navigazione su Google Maps.
+            {t(
+              'Condividi la tua posizione per vedere stazioni e fermate di treni, metro, tram, bus e traghetti entro 10 km, con la distanza e la navigazione su Google Maps.',
+              'Share your location to see train, metro, tram, bus and ferry stops within 10 km, with the distance and directions on Google Maps.',
+            )}
           </p>
           {status === 'denied' && (
             <p className="nearby-warning" role="alert">
-              Hai negato l’accesso alla posizione. Per attivarlo, tocca l’icona a sinistra dell’indirizzo
-              nella barra del browser e consenti la posizione per questo sito.
+              {t(
+                'Hai negato l’accesso alla posizione. Per attivarlo, tocca l’icona a sinistra dell’indirizzo nella barra del browser e consenti la posizione per questo sito.',
+                'You blocked location access. To turn it on, tap the icon to the left of the address in your browser bar and allow location for this site.',
+              )}
             </p>
           )}
           <button type="button" className="btn btn--primary btn--block" onClick={locate}>
-            <LocateFixed size={17} aria-hidden="true" /> Usa la mia posizione
+            <LocateFixed size={17} aria-hidden="true" /> {t('Usa la mia posizione', 'Use my location')}
           </button>
-          <p className="fine-print">La posizione serve solo a cercare le fermate e non viene salvata.</p>
+          <p className="fine-print">{t('La posizione serve solo a cercare le fermate e non viene salvata.', 'Your location is only used to find stops and is not saved.')}</p>
         </div>
       )}
 
       {(status === 'locating' || status === 'loading') && (
         <div className="nearby-loading" aria-live="polite">
-          <FlapText text={status === 'locating' ? 'POSIZIONE' : 'RICERCA'} />
-          <p>{status === 'locating' ? 'Sto leggendo la tua posizione…' : 'Cerco le fermate entro 10 km…'}</p>
+          <FlapText text={status === 'locating' ? t('POSIZIONE', 'LOCATING') : t('RICERCA', 'SEARCHING')} />
+          <p>{status === 'locating' ? t('Sto leggendo la tua posizione…', 'Reading your location…') : t('Cerco le fermate entro 10 km…', 'Looking for stops within 10 km…')}</p>
         </div>
       )}
 
       {status === 'error' && (
         <div className="nearby-intro">
           <p className="nearby-warning" role="alert">{error}</p>
-          <button type="button" className="btn btn--block" onClick={locate}>Riprova</button>
+          <button type="button" className="btn btn--block" onClick={locate}>{t('Riprova', 'Try again')}</button>
         </div>
       )}
 
@@ -137,19 +153,21 @@ export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
         <>
           {where && (
             <div className="nearby-place">
-              <p>Sei a <strong>{where}</strong></p>
+              <p>{t('Sei a', 'You are in')} <strong>{where}</strong></p>
               {data.luogo?.regione && (
                 <button type="button" className="text-btn" onClick={() => onOpenRegion(data.luogo.regione)}>
                   {nearbyStrikes.length === 0
-                    ? 'Nessuno sciopero in programma qui'
-                    : `${nearbyStrikes.length} ${nearbyStrikes.length === 1 ? 'sciopero' : 'scioperi'} di mezzi per passeggeri in programma qui`}
+                    ? t('Nessuno sciopero in programma qui', 'No strikes scheduled here')
+                    : nearbyStrikes.length === 1
+                      ? t('1 sciopero di mezzi per passeggeri in programma qui', '1 passenger transport strike scheduled here')
+                      : t(`${nearbyStrikes.length} scioperi di mezzi per passeggeri in programma qui`, `${nearbyStrikes.length} passenger transport strikes scheduled here`)}
                 </button>
               )}
             </div>
           )}
 
           {data.gruppi.length === 0 ? (
-            <p className="fine-print">Nessuna fermata trovata entro 10 km.</p>
+            <p className="fine-print">{t('Nessuna fermata trovata entro 10 km.', 'No stops found within 10 km.')}</p>
           ) : (
             <div className="stop-groups">
               {data.gruppi.map((g) => {
@@ -158,7 +176,7 @@ export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
                   <div key={g.mode} className="stop-group">
                     <h3>
                       <span className="pictogram" aria-hidden="true"><Icon size={15} strokeWidth={2.2} /></span>
-                      {g.label}
+                      {MODE_LABELS[g.mode] ? t(...MODE_LABELS[g.mode]) : g.label}
                     </h3>
                     <ul>
                       {g.stops.map((s) => (
@@ -170,8 +188,8 @@ export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
                             href={mapsLink(s)}
                             target="_blank"
                             rel="noreferrer"
-                            aria-label={`Naviga verso ${s.name} con Google Maps`}
-                            title="Naviga con Google Maps"
+                            aria-label={t(`Naviga verso ${s.name} con Google Maps`, `Directions to ${s.name} on Google Maps`)}
+                            title={t('Naviga con Google Maps', 'Directions on Google Maps')}
                           >
                             <Navigation size={15} aria-hidden="true" />
                           </a>
@@ -183,7 +201,7 @@ export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
               })}
             </div>
           )}
-          <p className="fine-print">Fermate dagli orari ufficiali delle aziende, tramite Transitous.</p>
+          <p className="fine-print">{t('Fermate dagli orari ufficiali delle aziende, tramite Transitous.', 'Stops from the operators’ official timetables, via Transitous.')}</p>
         </>
       )}
     </section>

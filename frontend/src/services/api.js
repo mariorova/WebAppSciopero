@@ -1,13 +1,31 @@
 // Indirizzo del backend. In sviluppo è http://localhost:8000; con Docker il frontend è servito
 // dallo stesso dominio del backend, quindi VITE_API_URL è vuoto e le chiamate usano /api/...
+import { getLang, tr } from '../lib/i18n';
+
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
+
+// Messaggi di errore del server (in italiano) tradotti per chi usa il sito in inglese
+const SERVER_MESSAGES = {
+    'Email già registrata nel sistema.': 'This email is already registered.',
+    'Credenziali non valide': 'Wrong email or password.',
+    'Autenticazione Google fallita.': 'Google sign-in failed.',
+    'Credenziali di autenticazione non valide o mancanti': 'Your session has expired: please sign in again.',
+    'Troppe richieste effettuate da questo indirizzo IP. Riprova tra qualche minuto.': 'Too many attempts from this connection. Try again in a few minutes.',
+    'Sciopero non trovato': 'Strike not found',
+    'Fonte non trovata': 'Source not found',
+};
+function serverMessage(detail) {
+    if (!detail || typeof detail !== 'string') return detail;
+    return getLang() === 'en' ? SERVER_MESSAGES[detail] || detail : detail;
+}
+const httpError = (status) => tr(`Errore HTTP: ${status}`, `HTTP error: ${status}`);
 
 // Restituisce { results, updatedAt }. In caso di errore lancia un'eccezione,
 // così l'interfaccia può dire che il backend non risponde invece di mostrare "nessuno sciopero".
 export async function getStrikes() {
-    const response = await fetch(`${API_URL}/api/scioperi`);
+    const response = await fetch(`${API_URL}/api/scioperi?lang=${getLang()}`);
     if (!response.ok) {
-        throw new Error(`Errore HTTP: ${response.status}`);
+        throw new Error(httpError(response.status));
     }
     const data = await response.json();
     if (data && Array.isArray(data.results)) {
@@ -26,7 +44,7 @@ export async function registerUser(email, password, name = '') {
         });
         const data = await response.json();
         if (!response.ok) {
-            throw new Error(data.detail || 'Errore durante la registrazione');
+            throw new Error(serverMessage(data.detail) || tr('Errore durante la registrazione', 'Sign-up failed'));
         }
         return data;
     } catch (error) {
@@ -44,7 +62,7 @@ export async function loginUser(email, password) {
         });
         const data = await response.json();
         if (!response.ok) {
-            throw new Error(data.detail || 'Credenziali non valide');
+            throw new Error(serverMessage(data.detail) || tr('Credenziali non valide', 'Wrong email or password.'));
         }
         return data;
     } catch (error) {
@@ -83,7 +101,7 @@ export async function getMe() {
         clearSession();
         return null;
     }
-    if (!response.ok) throw new Error(`Errore HTTP: ${response.status}`);
+    if (!response.ok) throw new Error(httpError(response.status));
     return response.json();
 }
 
@@ -94,7 +112,7 @@ export async function deleteMe() {
     });
     if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(data.detail || "Impossibile eliminare l'account");
+        throw new Error(serverMessage(data.detail) || tr("Impossibile eliminare l'account", 'The account could not be deleted'));
     }
     clearSession();
 }
@@ -106,7 +124,7 @@ export async function voteSource(sourceId, isReliable = true) {
         body: JSON.stringify({ is_reliable: isReliable })
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.detail || 'Errore durante il voto');
+    if (!response.ok) throw new Error(serverMessage(data.detail) || tr('Errore durante il voto', 'Your vote was not saved'));
     return data;
 }
 
@@ -121,7 +139,7 @@ export async function getNearbyStops(lat, lon) {
     const response = await fetch(`${API_URL}/api/fermate?lat=${lat}&lon=${lon}`);
     if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(data.detail || `Errore HTTP: ${response.status}`);
+        throw new Error(serverMessage(data.detail) || httpError(response.status));
     }
     return response.json();
 }
@@ -136,8 +154,10 @@ export async function sendReport({ name, email, message }) {
     });
     if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        const detail = Array.isArray(data.detail) ? 'Controlla che email e messaggio siano compilati correttamente.' : data.detail;
-        throw new Error(detail || 'Invio non riuscito. Riprova tra qualche minuto.');
+        const detail = Array.isArray(data.detail)
+            ? tr('Controlla che email e messaggio siano compilati correttamente.', 'Check that the email and message are filled in correctly.')
+            : serverMessage(data.detail);
+        throw new Error(detail || tr('Invio non riuscito. Riprova tra qualche minuto.', 'Sending failed. Try again in a few minutes.'));
     }
     return response.json();
 }
@@ -147,7 +167,7 @@ export async function sendReport({ name, email, message }) {
 // --- Preferenze dell'account ("Per me" e calendario) ---
 export async function getPreferences() {
     const response = await fetch(`${API_URL}/api/auth/me/preferenze`, { headers: authHeaders() });
-    if (!response.ok) throw new Error(`Errore HTTP: ${response.status}`);
+    if (!response.ok) throw new Error(httpError(response.status));
     return response.json();
 }
 
@@ -157,14 +177,14 @@ export async function savePreferences(prefs) {
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(prefs),
     });
-    if (!response.ok) throw new Error(`Errore HTTP: ${response.status}`);
+    if (!response.ok) throw new Error(httpError(response.status));
     return response.json();
 }
 
 export async function getStrike(id) {
-    const response = await fetch(`${API_URL}/api/scioperi/${id}`);
+    const response = await fetch(`${API_URL}/api/scioperi/${id}?lang=${getLang()}`);
     if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`Errore HTTP: ${response.status}`);
+    if (!response.ok) throw new Error(httpError(response.status));
     return response.json();
 }
 
@@ -174,6 +194,14 @@ export function calendarUrl({ luoghi = [], mezzi = [] } = {}) {
     const params = new URLSearchParams();
     if (luoghi.length) params.set('luoghi', luoghi.join(','));
     if (mezzi.length) params.set('mezzi', mezzi.join(','));
+    if (getLang() === 'en') params.set('lang', 'en');
     const qs = params.toString();
     return `${base}/api/calendario.ics${qs ? `?${qs}` : ''}`;
+}
+
+/** Stato delle fonti dopo l'ultimo giro dello spider (pubblico). */
+export async function getSourcesStatus() {
+    const response = await fetch(`${API_URL}/api/logs/stato`);
+    if (!response.ok) throw new Error(tr('Stato delle fonti non disponibile', 'Source status unavailable'));
+    return response.json();
 }

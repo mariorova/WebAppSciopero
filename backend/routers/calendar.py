@@ -48,6 +48,36 @@ def is_relevant(row: dict, places: list[str], modes: list[str]) -> bool:
     return row["regione"] in wanted_regions or any(p.lower() in strike_places for p in places)
 
 
+# Etichette dei settori nelle due lingue (come sul sito)
+SECTOR_LABELS = {
+    "TPL": ("bus, tram e metro", "bus, tram and metro"),
+    "Ferroviario": ("treni", "trains"),
+    "Aereo": ("aerei", "flights"),
+    "Marittimo": ("traghetti", "ferries"),
+    "Sciopero Generale": ("generale", "general strike"),
+    "Plurisettoriale": ("più settori", "several sectors"),
+    "Taxi / NCC": ("taxi e NCC", "taxis"),
+    "Strade": ("strade", "roads"),
+    "Merci": ("merci", "freight"),
+}
+TEXTS = {
+    "it": {
+        "strike": "Sciopero", "cancelled": "REVOCATO", "national": "Nazionale",
+        "modality": "Modalità", "unions": "Sindacati", "notes": "Note", "sources": "Fonti",
+        "unofficial": "Non ancora confermato dal Ministero.",
+        "revoked": "Lo sciopero è stato revocato, sospeso o rinviato.",
+        "details": "Dettagli", "name": "Scioperi", "all": " in Italia",
+    },
+    "en": {
+        "strike": "Strike", "cancelled": "CANCELLED", "national": "Nationwide",
+        "modality": "Details from the ministry (Italian)", "unions": "Unions", "notes": "Notes", "sources": "Sources",
+        "unofficial": "Not yet confirmed by the Ministry of Transport.",
+        "revoked": "The strike has been called off, suspended or postponed.",
+        "details": "More information", "name": "Strikes", "all": " in Italy",
+    },
+}
+
+
 def _esc(text: str) -> str:
     return (text or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
 
@@ -69,7 +99,9 @@ def _utc(dt: datetime) -> str:
     return dt.replace(tzinfo=ROME).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
-def build_ics(rows: list[dict], name: str) -> str:
+def build_ics(rows: list[dict], name: str, lang: str = "it") -> str:
+    tx = TEXTS[lang]
+    lang_param = "?lang=en" if lang == "en" else ""
     now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = [
         "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ScioperiFacili//Calendario scioperi//IT",
@@ -80,14 +112,15 @@ def build_ics(rows: list[dict], name: str) -> str:
         start = datetime.fromisoformat(r["data_inizio"])
         end = datetime.fromisoformat(r["data_fine"])
         who = r["azienda"] or r["descrizione_sintetica"][:80]
+        url = f"{FRONTEND_URL}/sciopero/{r['id_sciopero']}{lang_param}"
         details = [
-            r["modalita"] and f"Modalità: {r['modalita']}",
-            r["sindacati"] and f"Sindacati: {r['sindacati']}",
-            r["note"] and f"Note: {r['note']}",
-            f"Fonti: {r['fonte_nome']}",
-            "" if r["ufficiale"] else "Non ancora confermato dal Ministero.",
-            "Lo sciopero è stato revocato, sospeso o rinviato." if r.get("revocato") else "",
-            f"Dettagli: {FRONTEND_URL}/sciopero/{r['id_sciopero']}",
+            r["modalita"] and f"{tx['modality']}: {r['modalita']}",
+            r["sindacati"] and f"{tx['unions']}: {r['sindacati']}",
+            r["note"] and f"{tx['notes']}: {r['note']}",
+            f"{tx['sources']}: {r['fonte_nome']}",
+            "" if r["ufficiale"] else tx["unofficial"],
+            tx["revoked"] if r.get("revocato") else "",
+            f"{tx['details']}: {url}",
         ]
         lines += ["BEGIN:VEVENT", f"UID:sciopero-{r['id_sciopero']}@scioperifacili", f"DTSTAMP:{now}"]
         if r["orario_definito"]:
@@ -96,14 +129,16 @@ def build_ics(rows: list[dict], name: str) -> str:
             # giornata intera: la data di fine è esclusiva
             lines += [f"DTSTART;VALUE=DATE:{start:%Y%m%d}",
                       f"DTEND;VALUE=DATE:{(end + timedelta(days=1)):%Y%m%d}"]
-        summary = "Sciopero " + r["settore"] + " – " + r["citta"] + ": " + who
+        sector = SECTOR_LABELS.get(r["settore"], (r["settore"], r["settore"]))[0 if lang == "it" else 1]
+        place = tx["national"] if r["citta"] == "Nazionale" else r["citta"]
+        summary = tx["strike"] + " " + sector + " – " + place + ": " + who
         if r.get("revocato"):
-            summary = "REVOCATO – " + summary
+            summary = tx["cancelled"] + " – " + summary
             lines.append("STATUS:CANCELLED")
         lines += [
             f"SUMMARY:{_esc(summary)}",
             f"DESCRIPTION:{_esc(chr(10).join(d for d in details if d))}",
-            f"URL:{FRONTEND_URL}/sciopero/{r['id_sciopero']}",
+            f"URL:{url}",
             "TRANSP:TRANSPARENT",
             "END:VEVENT",
         ]
@@ -115,6 +150,7 @@ def build_ics(rows: list[dict], name: str) -> str:
 def strikes_calendar(
     luoghi: Optional[str] = Query(None, description="Regioni o città separate da virgola, es. Lazio,Roma"),
     mezzi: Optional[str] = Query(None, description="Settori separati da virgola, es. TPL,Ferroviario"),
+    lang: str = Query("it", pattern="^(it|en)$", description="Lingua dei titoli e delle descrizioni"),
     db: Session = Depends(get_db),
 ):
     places, modes = _split(luoghi), _split(mezzi)
@@ -123,9 +159,10 @@ def strikes_calendar(
     rows = [serialize(item, now) for item in build_strike_list(strikes)]
     rows = [r for r in rows if r["stato"] != "concluso" and is_relevant(r, places, modes)]
     rows.sort(key=lambda r: r["data_inizio"])
-    name = "Scioperi" + (f" – {', '.join(places)}" if places else " in Italia")
+    tx = TEXTS[lang]
+    name = tx["name"] + (f" – {', '.join(places)}" if places else tx["all"])
     return Response(
-        content=build_ics(rows, name),
+        content=build_ics(rows, name, lang),
         media_type="text/calendar; charset=utf-8",
         headers={"Content-Disposition": 'inline; filename="scioperi.ics"', "Cache-Control": "public, max-age=900"},
     )

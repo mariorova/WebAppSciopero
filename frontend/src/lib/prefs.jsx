@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getPreferences, savePreferences, getToken } from '../services/api';
 import { regionOf, isNational } from './strikes';
+import { tr, useLang } from './i18n';
 
 const STORAGE_KEY = 'scioperifacili_prefs';
 const EMPTY = { luoghi: [], mezzi: [] };
@@ -37,6 +38,7 @@ const PrefsContext = createContext(null);
 
 export function PrefsProvider({ isLoggedIn, children }) {
   const [prefs, setPrefs] = useState(load);
+  const { lang, setLang } = useLang();
 
   useEffect(() => {
     try {
@@ -51,19 +53,28 @@ export function PrefsProvider({ isLoggedIn, children }) {
     if (!isLoggedIn || !getToken()) return;
     getPreferences()
       .then((server) => {
-        if (server.luoghi.length || server.mezzi.length) setPrefs(server);
-        else if (prefs.luoghi.length || prefs.mezzi.length) savePreferences(prefs).catch(() => {});
+        if (server.luoghi.length || server.mezzi.length) setPrefs({ luoghi: server.luoghi, mezzi: server.mezzi });
+        else if (prefs.luoghi.length || prefs.mezzi.length) savePreferences({ ...prefs, lingua: lang }).catch(() => {});
+        // la lingua scelta sull'account vale su tutti i dispositivi
+        if (server.lingua) setLang(server.lingua);
+        else savePreferences({ ...prefs, lingua: lang }).catch(() => {});
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoggedIn]);
 
+  // Cambio di lingua con l'account aperto: si salva sull'account
+  useEffect(() => {
+    if (isLoggedIn && getToken()) savePreferences({ ...prefs, lingua: lang }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
+
   const update = useCallback(
     (next) => {
       setPrefs(next);
-      if (isLoggedIn && getToken()) savePreferences(next).catch(() => {});
+      if (isLoggedIn && getToken()) savePreferences({ ...next, lingua: lang }).catch(() => {});
     },
-    [isLoggedIn],
+    [isLoggedIn, lang],
   );
 
   const value = useMemo(
@@ -79,7 +90,8 @@ export function usePrefs() {
 
 /** Titolo della scheda del browser per ogni pagina */
 export function usePageTitle(title) {
+  const { lang } = useLang();
   useEffect(() => {
-    document.title = title ? `${title} · ScioperiFacili` : 'ScioperiFacili · Scioperi dei trasporti in Italia';
-  }, [title]);
+    document.title = title ? `${title} · ScioperiFacili` : tr('ScioperiFacili · Scioperi dei trasporti in Italia', 'ScioperiFacili · Transport strikes in Italy');
+  }, [title, lang]);
 }

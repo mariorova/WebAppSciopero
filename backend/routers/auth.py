@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 from datetime import datetime, timedelta
 import os
+from typing import Literal, Optional
+
 from pydantic import BaseModel, Field
 from authlib.integrations.starlette_client import OAuth
 from dotenv import load_dotenv
@@ -198,16 +200,21 @@ def delete_me(current_user: User = Depends(get_current_user), db: Session = Depe
 class Preferences(BaseModel):
     luoghi: list[str] = Field(default_factory=list, max_length=30)
     mezzi: list[str] = Field(default_factory=list, max_length=20)
+    lingua: Optional[Literal["it", "en"]] = None
 
 
 @router.get("/me/preferenze", response_model=Preferences)
 def read_preferences(current_user: User = Depends(get_current_user)):
-    return Preferences(luoghi=current_user.preferred_places or [], mezzi=current_user.preferred_modes or [])
+    return Preferences(luoghi=current_user.preferred_places or [], mezzi=current_user.preferred_modes or [],
+                       lingua=current_user.language)
 
 
 @router.put("/me/preferenze", response_model=Preferences)
 def save_preferences(prefs: Preferences, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     current_user.preferred_places = [p.strip()[:60] for p in prefs.luoghi if p.strip()]
     current_user.preferred_modes = [m.strip()[:40] for m in prefs.mezzi if m.strip()]
+    if prefs.lingua:
+        current_user.language = prefs.lingua
     db.commit()
-    return Preferences(luoghi=current_user.preferred_places, mezzi=current_user.preferred_modes)
+    return Preferences(luoghi=current_user.preferred_places, mezzi=current_user.preferred_modes,
+                       lingua=current_user.language)

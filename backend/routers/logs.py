@@ -47,10 +47,25 @@ def get_sources_health(db: Session = Depends(get_db)):
         .first()
     )
     if not last:
-        return {"ultimo_giro": None, "fonti": {}, "da_controllare": []}
+        return {"ultimo_giro": None, "fonti": {}, "da_controllare": [], "riepilogo": []}
+    from scraper.spider import SOURCES  # import qui: lo spider importa Playwright solo quando serve
+
+    details = last.details or {}
+    warnings = last.warnings or ([last.error_message] if last.status == "FAILED" and last.error_message else [])
+    # Riepilogo leggibile per la pagina Supporto: una riga per fonte, "da controllare" se ha un avviso
+    summary = [
+        {
+            "chiave": spec.key,
+            "nome": spec.name,
+            "ok": not details[spec.key].get("errore") and not any(w.startswith(spec.name) for w in warnings),
+        }
+        for spec in SOURCES
+        if spec.key in details
+    ]
     return {
         "ultimo_giro": last.end_time or last.start_time,
         "esito": last.status,
-        "fonti": last.details or {},
-        "da_controllare": last.warnings or ([last.error_message] if last.status == "FAILED" and last.error_message else []),
+        "fonti": details,
+        "da_controllare": warnings,
+        "riepilogo": summary,
     }

@@ -42,6 +42,8 @@ def test_stato_fonti(client, fake_sources):
     asyncio.run(fake_sources.run_spider())
     stato = client.get("/api/logs/stato").json()
     assert stato["fonti"]["mit"]["letti"] == 29
+    riepilogo = {r["chiave"]: r["ok"] for r in stato["riepilogo"]}
+    assert riepilogo["mit"] is True and riepilogo["gtt"] is False  # GTT simula un sito cambiato
     assert stato["da_controllare"]
 
 
@@ -99,15 +101,28 @@ def test_calendario_filtrato(client, fake_sources):
 def test_calendario_senza_filtri_esclude_merci(client, fake_sources):
     asyncio.run(fake_sources.run_spider())
     ics = client.get("/api/calendario.ics").text
-    assert "Merci" not in ics and "Strade" not in ics
+    assert "SBB CARGO" not in ics and "ALTMANN" not in ics   # merci esclusi
     assert "AMAT DI PALERMO" in ics
+
+
+def test_calendario_in_inglese(client, fake_sources):
+    asyncio.run(fake_sources.run_spider())
+    ics = client.get("/api/calendario.ics", params={"lang": "en"}).text.replace("\r\n ", "")
+    assert "X-WR-CALNAME:Strikes in Italy" in ics
+    assert "SUMMARY:Strike bus\\, tram and metro – Napoli" in ics
+    assert "?lang=en" in ics
+    assert client.get("/api/calendario.ics", params={"lang": "fr"}).status_code == 422
 
 
 def test_preferenze_account(client):
     client.post("/api/auth/register", json={"username": "luca", "email": "luca@example.com", "password": "Prova1234"})
     tok = client.post("/api/auth/login", json={"email": "luca@example.com", "password": "Prova1234"}).json()["access_token"]
     h = {"Authorization": f"Bearer {tok}"}
-    assert client.get("/api/auth/me/preferenze", headers=h).json() == {"luoghi": [], "mezzi": []}
+    assert client.get("/api/auth/me/preferenze", headers=h).json() == {"luoghi": [], "mezzi": [], "lingua": None}
     saved = client.put("/api/auth/me/preferenze", headers=h, json={"luoghi": ["Lazio"], "mezzi": ["TPL", "Ferroviario"]}).json()
-    assert saved == {"luoghi": ["Lazio"], "mezzi": ["TPL", "Ferroviario"]}
+    assert saved == {"luoghi": ["Lazio"], "mezzi": ["TPL", "Ferroviario"], "lingua": None}
+    # la lingua si salva e resta anche se un salvataggio successivo non la indica
+    client.put("/api/auth/me/preferenze", headers=h, json={"luoghi": ["Lazio"], "mezzi": [], "lingua": "en"})
+    assert client.get("/api/auth/me/preferenze", headers=h).json()["lingua"] == "en"
+    assert client.put("/api/auth/me/preferenze", headers=h, json={"luoghi": [], "mezzi": [], "lingua": "fr"}).status_code == 422
     assert client.get("/api/auth/me/preferenze", headers=h).json()["luoghi"] == ["Lazio"]

@@ -1,12 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { X, CalendarPlus, ShieldCheck, ExternalLink, Share2, Check, Clock, Ban, Megaphone } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { X, CalendarPlus, ShieldCheck, ExternalLink, Share2, Check, Clock, Ban, Megaphone, Scale } from 'lucide-react';
 import { FlapText } from './Board';
 import { voteSource } from '../services/api';
-import { boardStatus, downloadIcs, longDate, placeLabel, publishedLabel, regionOf, sectorLabel, timeWindow } from '../lib/strikes';
+import { boardStatus, downloadIcs, longDate, placeLabel, placeName, publishedLabel, regionOf, sectorLabel, timeWindow } from '../lib/strikes';
 import { usePrefs } from '../lib/prefs';
+import { getLang, tr, useLang } from '../lib/i18n';
 
 const MIT_URL = 'https://scioperi.mit.gov.it/scioperi';
 const MIT_NAME = 'Ministero delle Infrastrutture e dei Trasporti (MIT)';
+
+/** Sezione della guida con i diritti del passeggero per il mezzo coinvolto */
+const GUIDE_MODE = { Ferroviario: 'treni', Aereo: 'aerei', TPL: 'mezzi', Marittimo: 'traghetti' };
+const RELEVANCE_EN = {
+  Nazionale: 'National', Regionale: 'Regional', Locale: 'Local', Provinciale: 'Provincial', Interregionale: 'Interregional',
+  Territoriale: 'Territorial', Aziendale: 'Company', 'Da definire': 'To be defined',
+};
+
+function guideLink(sector) {
+  const mode = GUIDE_MODE[sector];
+  return mode ? `/guida?mezzo=${mode}#diritti` : '/guida#diritti';
+}
 
 /** Fasce in cui il servizio funziona comunque, per ogni azienda coinvolta */
 const VISIBLE_ENTI = 3;
@@ -30,16 +44,23 @@ function Guarantees({ data }) {
   const shown = expanded ? enti : enti.slice(0, VISIBLE_ENTI);
   return (
     <section className="ticket-guarantees" aria-labelledby="guarantees-title">
-      <h2 id="guarantees-title"><Clock size={16} aria-hidden="true" /> Quando si viaggia comunque</h2>
+      <h2 id="guarantees-title"><Clock size={16} aria-hidden="true" /> {tr('Quando si viaggia comunque', 'When services still run')}</h2>
       {data.senza_fasce ? (
         <p className="ticket-warning">
-          Questo sciopero è proclamato senza fasce di garanzia: il servizio può fermarsi per tutta la durata.
-          Le aziende possono comunque garantire alcune corse: controlla il loro avviso.
+          {tr(
+            'Questo sciopero è proclamato senza fasce di garanzia: il servizio può fermarsi per tutta la durata. Le aziende possono comunque garantire alcune corse: controlla il loro avviso.',
+            'This strike was called without guaranteed hours: services may stop for its whole duration. Operators may still run some services: check their notice.',
+          )}
         </p>
       ) : (
         <p className="guarantee-intro">
-          Fasce abituali per un giorno {data.giorno}. In questi orari le corse sono garantite anche durante lo sciopero;
-          l’azienda le conferma nel suo avviso.
+          {data.giorno === 'festivo'
+            ? tr('Fasce abituali per un giorno festivo.', 'Usual hours for a Sunday or public holiday.')
+            : tr('Fasce abituali per un giorno feriale.', 'Usual hours for a weekday.')}{' '}
+          {tr(
+            'In questi orari le corse sono garantite anche durante lo sciopero; l’azienda le conferma nel suo avviso.',
+            'In these hours services are guaranteed even during the strike; the operator confirms them in its notice.',
+          )}
         </p>
       )}
       {!data.senza_fasce && (
@@ -73,7 +94,7 @@ function Guarantees({ data }) {
       )}
       {!data.senza_fasce && enti.length > VISIBLE_ENTI && (
         <button type="button" className="text-btn guarantee-more" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
-          {expanded ? 'Mostra meno' : `Mostra altre ${enti.length - VISIBLE_ENTI} aziende`}
+          {expanded ? tr('Mostra meno', 'Show less') : tr(`Mostra altre ${enti.length - VISIBLE_ENTI} aziende`, `Show ${enti.length - VISIBLE_ENTI} more operators`)}
         </button>
       )}
     </section>
@@ -88,20 +109,21 @@ function Updates({ strike }) {
   return (
     <section className="ticket-updates" aria-labelledby="updates-title">
       <h2 id="updates-title">
-        <Megaphone size={16} aria-hidden="true" /> Avvisi delle aziende
-        {strike.in_diretta && <span className="updates-live"><span className="live-dot" aria-hidden="true" /> Aggiornato oggi</span>}
+        <Megaphone size={16} aria-hidden="true" /> {tr('Avvisi delle aziende', 'Operator updates')}
+        {strike.in_diretta && <span className="updates-live"><span className="live-dot" aria-hidden="true" /> {tr('Aggiornato oggi', 'Updated today')}</span>}
       </h2>
+      {getLang() === 'en' && <p className="ticket-original updates-original">Notices as published by the operators, in Italian.</p>}
       <ol className="updates-list">
         {updates.map((u) => (
           <li key={`${u.id}-${u.pubblicato}`}>
             <p className="update-meta">
-              <time dateTime={u.pubblicato || undefined}>{publishedLabel(u.pubblicato) || 'data non indicata'}</time>
+              <time dateTime={u.pubblicato || undefined}>{publishedLabel(u.pubblicato) || tr('data non indicata', 'date not given')}</time>
               <span>{u.fonte}</span>
             </p>
             <p className="update-text">{u.testo}</p>
             {u.link && (
               <a className="text-btn" href={u.link} target="_blank" rel="noreferrer">
-                <ExternalLink size={14} aria-hidden="true" /> Leggi l’avviso
+                <ExternalLink size={14} aria-hidden="true" /> {tr('Leggi l’avviso', 'Read the notice')}
               </a>
             )}
           </li>
@@ -113,13 +135,15 @@ function Updates({ strike }) {
 
 /** Contenuto della scheda di uno sciopero: usato sia nella finestra sia nella pagina /sciopero/:id */
 export function StrikeTicket({ strike, isLoggedIn, onRequestLogin, closeButton }) {
+  const { t, lang } = useLang();
   const [voted, setVoted] = useState({});
   const [voteError, setVoteError] = useState('');
   const [copied, setCopied] = useState(false);
 
   const status = boardStatus(strike);
   const sameDay = new Date(strike.data_inizio).toDateString() === new Date(strike.data_fine).toDateString();
-  const shareUrl = `${window.location.origin}/sciopero/${strike.id_sciopero}`;
+  // il link condiviso si apre nella stessa lingua
+  const shareUrl = `${window.location.origin}/sciopero/${strike.id_sciopero}${lang === 'en' ? '?lang=en' : ''}`;
 
   const vote = async (source) => {
     if (!isLoggedIn) {
@@ -130,12 +154,15 @@ export function StrikeTicket({ strike, isLoggedIn, onRequestLogin, closeButton }
       await voteSource(source.id, true);
       setVoted((v) => ({ ...v, [source.id]: true }));
     } catch (err) {
-      setVoteError(err.message || 'Il voto non è stato registrato. Accedi di nuovo e riprova.');
+      setVoteError(err.message || t('Il voto non è stato registrato. Accedi di nuovo e riprova.', 'Your vote was not saved. Sign in again and retry.'));
     }
   };
 
   const share = async () => {
-    const title = `Sciopero ${sectorLabel(strike.settore)} – ${strike.citta}, ${longDate(strike.data_inizio)}`;
+    const title = t(
+      `Sciopero ${sectorLabel(strike.settore)} – ${placeName(strike.citta)}, ${longDate(strike.data_inizio)}`,
+      `Strike: ${sectorLabel(strike.settore)} – ${placeName(strike.citta)}, ${longDate(strike.data_inizio)}`,
+    );
     if (navigator.share) {
       try {
         await navigator.share({ title, url: shareUrl });
@@ -149,17 +176,17 @@ export function StrikeTicket({ strike, isLoggedIn, onRequestLogin, closeButton }
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      window.prompt('Copia il link dello sciopero', shareUrl);
+      window.prompt(t('Copia il link dello sciopero', 'Copy the link to this strike'), shareUrl);
     }
   };
 
   const rows = [
-    ['Azienda', strike.azienda],
-    ['Personale coinvolto', strike.categoria && strike.categoria !== strike.azienda ? strike.categoria : null],
-    ['Modalità', strike.modalita],
-    ['Sindacati', strike.sindacati],
-    ['Rilevanza', strike.rilevanza],
-    ['Note', strike.note],
+    [t('Azienda', 'Operator'), strike.azienda],
+    [t('Personale coinvolto', 'Staff involved'), strike.categoria && strike.categoria !== strike.azienda ? strike.categoria : null],
+    [t('Modalità', 'How and when'), strike.modalita],
+    [t('Sindacati', 'Unions'), strike.sindacati],
+    [t('Rilevanza', 'Scope'), lang === 'en' ? RELEVANCE_EN[strike.rilevanza] || strike.rilevanza : strike.rilevanza],
+    [t('Note', 'Notes'), strike.note],
   ].filter(([, v]) => v);
 
   // Il voto ha senso solo per le fonti non ufficiali (avvisi da confermare)
@@ -183,25 +210,28 @@ export function StrikeTicket({ strike, isLoggedIn, onRequestLogin, closeButton }
         <div className="ticket-revoked" role="note">
           <Ban size={20} aria-hidden="true" />
           <p>
-            <strong>Sciopero revocato.</strong> Il Ministero lo segna come revocato, sospeso o rinviato:
-            i mezzi dovrebbero funzionare regolarmente. Se viene rinviato, la nuova data comparirà sul tabellone.
+            <strong>{t('Sciopero revocato.', 'Strike called off.')}</strong>{' '}
+            {t(
+              'Il Ministero lo segna come revocato, sospeso o rinviato: i mezzi dovrebbero funzionare regolarmente. Se viene rinviato, la nuova data comparirà sul tabellone.',
+              'The Ministry lists it as called off, suspended or postponed: services should run normally. If it is postponed, the new date will appear on the board.',
+            )}
           </p>
         </div>
       )}
 
       <div className="ticket-when">
         <div>
-          <span className="ticket-label">{sameDay ? 'Giorno' : 'Dal'}</span>
+          <span className="ticket-label">{sameDay ? t('Giorno', 'Day') : t('Dal', 'From')}</span>
           <strong>{longDate(strike.data_inizio)}</strong>
         </div>
         {!sameDay && (
           <div>
-            <span className="ticket-label">Al</span>
+            <span className="ticket-label">{t('Al', 'To')}</span>
             <strong>{longDate(strike.data_fine)}</strong>
           </div>
         )}
         <div>
-          <span className="ticket-label">Orario</span>
+          <span className="ticket-label">{t('Orario', 'Time')}</span>
           <strong className="ticket-time">{timeWindow(strike)}</strong>
         </div>
       </div>
@@ -216,6 +246,9 @@ export function StrikeTicket({ strike, isLoggedIn, onRequestLogin, closeButton }
               <dd>{v}</dd>
             </div>
           ))}
+          {lang === 'en' && (
+            <p className="ticket-original">Details as published by the Italian Ministry of Transport, in Italian.</p>
+          )}
         </dl>
       ) : (
         <p className="ticket-desc">{strike.descrizione_sintetica}</p>
@@ -225,42 +258,52 @@ export function StrikeTicket({ strike, isLoggedIn, onRequestLogin, closeButton }
 
       {!strike.ufficiale && !strike.revocato && (
         <p className="ticket-warning">
-          Questo sciopero è stato annunciato da un’azienda di trasporto ma non compare ancora nell’elenco del
-          Ministero. Controlla sul sito dell’azienda prima di partire.
+          {t(
+            'Questo sciopero è stato annunciato da un’azienda di trasporto ma non compare ancora nell’elenco del Ministero. Controlla sul sito dell’azienda prima di partire.',
+            'A transport operator has announced this strike, but it is not yet on the Ministry’s list. Check the operator’s website before you travel.',
+          )}
         </p>
       )}
 
-      <section className="ticket-sources" aria-label="Fonti">
-        <h2>Fonti</h2>
+      <section className="ticket-sources" aria-label={t('Fonti', 'Sources')}>
+        <h2>{t('Fonti', 'Sources')}</h2>
         <ul>
           {sources.map((f) => (
             <li key={f.id}>
-              <span>{f.nome === MIT_NAME ? 'Ministero dei Trasporti (elenco ufficiale)' : f.nome}</span>
+              <span>{f.nome === MIT_NAME ? t('Ministero dei Trasporti (elenco ufficiale)', 'Italian Ministry of Transport (official list)') : f.nome}</span>
               {!strike.ufficiale && f.nome !== MIT_NAME && (
                 <button type="button" className="text-btn" onClick={() => vote(f)} disabled={voted[f.id]}>
                   <ShieldCheck size={15} aria-hidden="true" />
-                  {voted[f.id] ? 'Hai confermato questo avviso' : 'Confermo, è affidabile'}
+                  {voted[f.id] ? t('Hai confermato questo avviso', 'You confirmed this notice') : t('Confermo, è affidabile', 'I confirm, it is reliable')}
                 </button>
               )}
             </li>
           ))}
         </ul>
         {voteError && <p className="form-error" role="alert">{voteError}</p>}
+        <Link className="text-btn ticket-report" to={`/supporto?tema=errore&sciopero=${strike.id_sciopero}#scrivici`}>
+          {t('Qualcosa non torna? Segnala un errore', 'Something wrong? Report an error')}
+        </Link>
       </section>
 
       <footer className="ticket-actions">
         {!strike.revocato && (
           <button type="button" className="btn btn--primary" onClick={() => downloadIcs(strike)}>
-            <CalendarPlus size={17} aria-hidden="true" /> Aggiungi al calendario
+            <CalendarPlus size={17} aria-hidden="true" /> {t('Aggiungi al calendario', 'Add to calendar')}
           </button>
+        )}
+        {!strike.revocato && (
+          <Link className="btn" to={guideLink(strike.settore)}>
+            <Scale size={16} aria-hidden="true" /> {t('Rimborsi e diritti', 'Refunds and rights')}
+          </Link>
         )}
         <button type="button" className="btn" onClick={share}>
           {copied ? <Check size={16} aria-hidden="true" /> : <Share2 size={16} aria-hidden="true" />}
-          {copied ? 'Link copiato' : 'Condividi'}
+          {copied ? t('Link copiato', 'Link copied') : t('Condividi', 'Share')}
         </button>
         {strike.ufficiale && (
           <a className="btn" href={MIT_URL} target="_blank" rel="noreferrer">
-            <ExternalLink size={16} aria-hidden="true" /> Sito del Ministero
+            <ExternalLink size={16} aria-hidden="true" /> {t('Sito del Ministero', 'Ministry website')}
           </a>
         )}
       </footer>
@@ -289,7 +332,7 @@ export default function StrikeDetailModal({ strike, onClose, isLoggedIn, onReque
           isLoggedIn={isLoggedIn}
           onRequestLogin={onRequestLogin}
           closeButton={
-            <button ref={closeRef} className="modal-close" onClick={onClose} aria-label="Chiudi">
+            <button ref={closeRef} className="modal-close" onClick={onClose} aria-label={tr('Chiudi', 'Close')}>
               <X size={18} />
             </button>
           }

@@ -1,3 +1,5 @@
+import { tr } from './i18n';
+
 // Meteo da Open-Meteo (https://open-meteo.com): gratuito, senza chiave, chiamato dal browser.
 
 export const CITIES = [
@@ -16,21 +18,21 @@ export const CITIES = [
 
 // Codici meteo WMO -> descrizione e tipo di icona
 const CODES = [
-  [[0], 'Sereno', 'sun'],
-  [[1], 'Poco nuvoloso', 'sun-cloud'],
-  [[2], 'Parzialmente nuvoloso', 'sun-cloud'],
-  [[3], 'Coperto', 'cloud'],
-  [[45, 48], 'Nebbia', 'fog'],
-  [[51, 53, 55, 56, 57], 'Pioviggine', 'drizzle'],
-  [[61, 63, 66, 80, 81], 'Pioggia', 'rain'],
-  [[65, 67, 82], 'Pioggia forte', 'rain'],
-  [[71, 73, 75, 77, 85, 86], 'Neve', 'snow'],
-  [[95, 96, 99], 'Temporale', 'storm'],
+  [[0], ['Sereno', 'Clear'], 'sun'],
+  [[1], ['Poco nuvoloso', 'Mostly clear'], 'sun-cloud'],
+  [[2], ['Parzialmente nuvoloso', 'Partly cloudy'], 'sun-cloud'],
+  [[3], ['Coperto', 'Overcast'], 'cloud'],
+  [[45, 48], ['Nebbia', 'Fog'], 'fog'],
+  [[51, 53, 55, 56, 57], ['Pioviggine', 'Drizzle'], 'drizzle'],
+  [[61, 63, 66, 80, 81], ['Pioggia', 'Rain'], 'rain'],
+  [[65, 67, 82], ['Pioggia forte', 'Heavy rain'], 'rain'],
+  [[71, 73, 75, 77, 85, 86], ['Neve', 'Snow'], 'snow'],
+  [[95, 96, 99], ['Temporale', 'Thunderstorm'], 'storm'],
 ];
 
 export function describe(code) {
   const hit = CODES.find(([codes]) => codes.includes(code));
-  return hit ? { label: hit[1], icon: hit[2] } : { label: 'Variabile', icon: 'cloud' };
+  return hit ? { label: tr(hit[1][0], hit[1][1]), icon: hit[2] } : { label: tr('Variabile', 'Changeable'), icon: 'cloud' };
 }
 
 const cache = new Map();
@@ -49,7 +51,7 @@ export async function getForecast(lat, lon) {
     forecast_days: '7',
   });
   const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
-  if (!res.ok) throw new Error(`Meteo non disponibile (HTTP ${res.status})`);
+  if (!res.ok) throw new Error(tr(`Meteo non disponibile (HTTP ${res.status})`, `Weather unavailable (HTTP ${res.status})`));
   const data = await res.json();
   cache.set(key, { at: Date.now(), data });
   return data;

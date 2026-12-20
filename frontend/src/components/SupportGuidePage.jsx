@@ -1,127 +1,219 @@
-import { Clock, FileText, CheckCircle, ExternalLink, Globe } from 'lucide-react';
+import { useEffect } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ExternalLink } from 'lucide-react';
+import { usePageTitle } from '../lib/prefs';
+import { useLang } from '../lib/i18n';
+import { GUIDE } from './guideContent';
+
+/*
+ * Guida per i giorni di sciopero: cosa fare, rimborsi e diritti per mezzo, reclami, regole.
+ *
+ * Le regole sono una sintesi verificata a dicembre 2026 su:
+ * - Trenitalia, pagina "I rimborsi" e "Assistenza e diritti in viaggio"
+ * - Regolamento (UE) 2021/782, art. 19 par. 10 (gli scioperi del personale ferroviario non esonerano dall'indennizzo)
+ * - ENAC e Your Europe per il trasporto aereo; Corte di giustizia UE, cause C-28/20 (SAS) e C-613/20 (Eurowings)
+ * - Regolamenti (UE) 181/2011 (autobus) e 1177/2010 (navi)
+ * - Autorità di regolazione dei trasporti (reclami e conciliazioni)
+ * Quando cambia una regola, si aggiorna solo l'oggetto RIGHTS qui sotto.
+ */
+
+function SourceLinks({ items }) {
+  return (
+    <ul className="guide-sources">
+      {items.map(([label, href]) => (
+        <li key={href}>
+          <a href={href} target="_blank" rel="noreferrer">
+            {label} <ExternalLink size={13} aria-hidden="true" />
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function RightsPanel({ C }) {
+  const { MODES, RIGHTS, UI } = C;
+  const [params, setParams] = useSearchParams();
+  const active = MODES.some((m) => m.key === params.get('mezzo')) ? params.get('mezzo') : 'treni';
+  const data = RIGHTS[active];
+  const pick = (key) => {
+    const next = new URLSearchParams(params);
+    next.set('mezzo', key);
+    setParams(next, { replace: true, preventScrollReset: true });
+  };
+  const onKey = (e, index) => {
+    const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    const next = MODES[(index + dir + MODES.length) % MODES.length];
+    pick(next.key);
+    document.getElementById(`tab-${next.key}`)?.focus();
+  };
+
+  return (
+    <div className="rights">
+      <div className="rights-tabs" role="tablist" aria-label={UI.tabsLabel}>
+        {MODES.map(({ key, label, Icon }, i) => (
+          <button
+            key={key}
+            id={`tab-${key}`}
+            type="button"
+            role="tab"
+            aria-selected={active === key}
+            aria-controls="rights-panel"
+            tabIndex={active === key ? 0 : -1}
+            className={active === key ? 'is-on' : ''}
+            onClick={() => pick(key)}
+            onKeyDown={(e) => onKey(e, i)}
+          >
+            <Icon size={18} aria-hidden="true" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div id="rights-panel" role="tabpanel" aria-labelledby={`tab-${active}`} className="rights-panel">
+        <div className="rights-head" aria-hidden="true">
+          <span>{UI.colIf}</span>
+          <span>{UI.colRight}</span>
+        </div>
+        <dl className="rights-rows">
+          {data.rows.map(([situation, right]) => (
+            <div key={situation} className="rights-row">
+              <dt>{situation}</dt>
+              <dd>{right}</dd>
+            </div>
+          ))}
+        </dl>
+        {active === 'aerei' && (
+          <div className="compensation" aria-label={UI.compLabel}>
+            {UI.comp.map(([amount, distance]) => (
+              <div key={amount}><strong>{amount}</strong><span>{distance}</span></div>
+            ))}
+          </div>
+        )}
+        <div className="rights-how">
+          <h3>{UI.howTitle}</h3>
+          <p>{data.how}</p>
+          <SourceLinks items={data.sources} />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function SupportGuidePage() {
-    return (
-        <div style={{ width: '100%', maxWidth: '900px', display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '0 auto' }}>
+  const { lang } = useLang();
+  const C = GUIDE[lang];
+  const { UI, SECTIONS, STEPS, MODES, COMPLAINT, RULES, OFFICIAL_LINKS, UPDATED } = C;
+  usePageTitle(UI.pageTitle);
+  const { hash, search } = useLocation();
+  const navigate = useNavigate();
 
-            {/* Intestazione */}
-            <div className="hero-section">
-                <h2 className="hero-title">Guide Utili & Fasce di Garanzia</h2>
-                <p className="hero-subtitle">Tutto quello che c'è da sapere sui tuoi diritti e sulle normative durante gli scioperi in Italia.</p>
-            </div>
+  // I link "/guida?mezzo=treni#diritti" (dalla scheda di uno sciopero) portano alla sezione giusta
+  useEffect(() => {
+    if (!hash) return;
+    // dopo il primo disegno della pagina (il cambio pagina riporta in cima)
+    const timer = setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' }), 50);
+    return () => clearTimeout(timer);
+  }, [hash, search]);
 
-            {/* Contenuto delle Guide */}
-            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-
-                {/* Card 1: Fasce di Garanzia */}
-                <div className="strike-card" style={{ padding: '24px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-                        <div style={{ padding: '10px', borderRadius: '10px', background: 'color-mix(in srgb, var(--signal) 20%, transparent)', display: 'inline-flex' }}>
-                            <Clock size={24} style={{ color: 'var(--signal-text)' }} />
-                        </div>
-                        <h3 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>Le Fasce Orarie di Garanzia</h3>
-                    </div>
-                    <p style={{ fontSize: '14px', lineHeight: '1.6', opacity: 0.9, marginBottom: '16px' }}>
-                        Per legge (L. 146/1990), nei servizi pubblici essenziali come il trasporto locale, ferroviario e aereo, devono essere garantite determinate fasce orarie in cui i collegamenti non possono essere interrotti.
-                    </p>
-                    <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '14px', lineHeight: '1.6', opacity: 0.85, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <li><strong>Trasporto Locale (TPL / Metro / Bus):</strong> Solitamente garantito dall'inizio del servizio diurno fino alle 08:59 e dalle 17:00 alle 19:59.</li>
-                        <li><strong>Trasporto Ferroviario (Trenitalia / Italo):</strong> Fasce orarie protette solitamente dalle 06:00 alle 09:00 e dalle 18:00 alle 21:00 nei giorni feriali.</li>
-                        <li><strong>Voli Aerei:</strong> Sono sempre garantiti i voli intercontinentali in arrivo e i voli schedulati nelle fasce protette (generalmente 07:00-10:00 e 18:00-21:00).</li>
-                    </ul>
-                </div>
-
-                {/* Card 2: Diritti del Passeggero e Rimborsi */}
-                <div className="strike-card" style={{ padding: '24px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-                        <div style={{ padding: '10px', borderRadius: '10px', background: 'color-mix(in srgb, var(--signal) 20%, transparent)', display: 'inline-flex' }}>
-                            <FileText size={24} style={{ color: 'var(--signal-text)' }} />
-                        </div>
-                        <h3 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>Diritti dei Passeggeri e Rimborsi</h3>
-                    </div>
-                    <p style={{ fontSize: '14px', lineHeight: '1.6', opacity: 0.9, marginBottom: '16px' }}>
-                        In caso di cancellazione o ritardo prolungato causato da uno sciopero proclamato regolarmente:
-                    </p>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
-                        <div style={{ padding: '14px', borderRadius: '8px', background: 'var(--page)', border: '1px solid var(--border)' }}>
-                            <strong style={{ fontSize: '14px', display: 'block', marginBottom: '6px' }}>Treni & Bus</strong>
-                            <span style={{ fontSize: '13px', opacity: 0.8, lineHeight: '1.4' }}>Hai diritto al rimborso integrale del biglietto o alla riprotezione sul primo treno utile disponibile.</span>
-                        </div>
-                        <div style={{ padding: '14px', borderRadius: '8px', background: 'var(--page)', border: '1px solid var(--border)' }}>
-                            <strong style={{ fontSize: '14px', display: 'block', marginBottom: '6px' }}>Voli Aerei</strong>
-                            <span style={{ fontSize: '13px', opacity: 0.8, lineHeight: '1.4' }}>La compagnia aerea è tenuta a offrire l'assistenza (pasti e bevande), il rimborso o un volo alternativo, sebbene lo sciopero sia considerato "circostanza eccezionale".</span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Card 3: L'Affidabilità delle Segnalazioni */}
-                <div className="strike-card" style={{ padding: '24px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-                        <div style={{ padding: '10px', borderRadius: '10px', background: 'color-mix(in srgb, var(--signal) 20%, transparent)', display: 'inline-flex' }}>
-                            <CheckCircle size={24} style={{ color: 'var(--signal-text)' }} />
-                        </div>
-                        <h3 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>L'Affidabilità delle Segnalazioni</h3>
-                    </div>
-                    <p style={{ fontSize: '14px', lineHeight: '1.6', opacity: 0.9, margin: 0 }}>
-                        Gli scioperi di <strong>ScioperiFacili</strong> arrivano dall'elenco ufficiale dell'Osservatorio sui conflitti sindacali del Ministero dei Trasporti, dove ogni sciopero va comunicato con almeno 10 giorni di preavviso. Gli avvisi delle aziende di trasporto (ATM, Trenord, Roma Mobilità, GTT, ANM, Trenitalia) servono come conferma: quando un avviso non trova riscontro nell'elenco del Ministero, lo sciopero compare come "da verificare" e gli utenti registrati possono confermarne l'affidabilità dalla scheda dello sciopero.
-                    </p>
-                </div>
-
-                {/* Card 4: Link Ufficiali e Portali di Riferimento */}
-                <div className="strike-card" style={{ padding: '24px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-                        <div style={{ padding: '10px', borderRadius: '10px', background: 'color-mix(in srgb, var(--signal) 20%, transparent)', display: 'inline-flex' }}>
-                            <Globe size={24} style={{ color: 'var(--signal-text)' }} />
-                        </div>
-                        <h3 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>Link Ufficiali e Fonti di Riferimento</h3>
-                    </div>
-                    <p style={{ fontSize: '14px', lineHeight: '1.6', opacity: 0.9, marginBottom: '16px' }}>
-                        Per approfondimenti normativi e per verificare gli elenchi completi pubblicati dagli enti istituzionali, puoi consultare i seguenti link ufficiali:
-                    </p>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        <a
-                            href="https://www.cgsiglio.it"
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderRadius: '8px', background: 'var(--page)', border: '1px solid var(--border)', color: 'inherit', textDecoration: 'none', transition: 'background 0.2s' }}
-                        >
-                            <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                <span style={{ fontSize: '14px', fontWeight: '600' }}>Commissione di Garanzia Scioperi</span>
-                                <span style={{ fontSize: '12px', opacity: 0.7 }}>Calendario ufficiale e proclamazioni nazionali</span>
-                            </div>
-                            <ExternalLink size={16} style={{ opacity: 0.6 }} />
-                        </a>
-
-                        <a
-                            href="https://www.mit.gov.it"
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderRadius: '8px', background: 'var(--page)', border: '1px solid var(--border)', color: 'inherit', textDecoration: 'none' }}
-                        >
-                            <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                <span style={{ fontSize: '14px', fontWeight: '600' }}>Ministero delle Infrastrutture e dei Trasporti</span>
-                                <span style={{ fontSize: '12px', opacity: 0.7 }}>Normative sui trasporti e ordinanze di riduzioni</span>
-                            </div>
-                            <ExternalLink size={16} style={{ opacity: 0.6 }} />
-                        </a>
-
-                        <a
-                            href="https://www.enac.gov.it"
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderRadius: '8px', background: 'var(--page)', border: '1px solid var(--border)', color: 'inherit', textDecoration: 'none' }}
-                        >
-                            <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                <span style={{ fontSize: '14px', fontWeight: '600' }}>ENAC (Ente Nazionale Aviazione Civile)</span>
-                                <span style={{ fontSize: '12px', opacity: 0.7 }}>Informazioni sui voli garantiti in caso di sciopero aereo</span>
-                            </div>
-                            <ExternalLink size={16} style={{ opacity: 0.6 }} />
-                        </a>
-                    </div>
-                </div>
-
-            </div>
+  return (
+    <div className="page page-guide">
+      <header className="guide-hero">
+        <div className="guide-hero-text">
+          <h1>{UI.heroTitle}</h1>
+          <p>{UI.heroText}</p>
         </div>
-    );
+        <div className="guide-hero-modes" role="group" aria-label={UI.heroModesLabel}>
+          <p>{UI.heroModes}</p>
+          <div>
+            {MODES.map(({ key, label, Icon }) => (
+              <button key={key} type="button" onClick={() => { navigate(`/guida?mezzo=${key}#diritti`); document.getElementById('diritti')?.scrollIntoView({ block: 'start' }); }}>
+                <Icon size={22} aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </header>
+
+      <div className="guide-layout">
+        <nav className="guide-nav" aria-label={UI.navTitle}>
+          <p className="guide-nav-title">{UI.navTitle}</p>
+          <ol>
+            {SECTIONS.map((s) => (
+              <li key={s.id}><a href={`#${s.id}`}>{s.label}</a></li>
+            ))}
+          </ol>
+        </nav>
+
+        <div className="guide-content">
+          <section id="cosa-fare" className="guide-section" aria-labelledby="h-cosa-fare">
+            <h2 id="h-cosa-fare">{UI.whatToDo}</h2>
+            <ol className="guide-steps">
+              {STEPS.map((step) => (
+                <li key={step.when} className="guide-step">
+                  <p className="guide-step-when">{step.when}</p>
+                  <h3>{step.title}</h3>
+                  <ul>
+                    {step.items.map((item, i) => <li key={i}>{item}</li>)}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <section id="diritti" className="guide-section" aria-labelledby="h-diritti">
+            <h2 id="h-diritti">{UI.rights}</h2>
+            <p className="guide-lead">{UI.rightsLead}</p>
+            <RightsPanel C={C} />
+            <p className="guide-note">{UI.rightsNote(UPDATED)}</p>
+          </section>
+
+          <section id="reclami" className="guide-section" aria-labelledby="h-reclami">
+            <h2 id="h-reclami">{UI.complaints}</h2>
+            <ol className="guide-escalation">
+              {COMPLAINT.map((c) => (
+                <li key={c.title}>
+                  <h3>{c.title}</h3>
+                  <p>{c.text}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <section id="regole" className="guide-section" aria-labelledby="h-regole">
+            <h2 id="h-regole">{UI.rules}</h2>
+            <div className="guide-rules">
+              {RULES.map((r) => (
+                <div key={r.title} className="guide-rule">
+                  <h3>{r.title}</h3>
+                  <p>{r.text}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section id="link" className="guide-section" aria-labelledby="h-link">
+            <h2 id="h-link">{UI.links}</h2>
+            <ul className="guide-links">
+              {OFFICIAL_LINKS.map(([title, who, href]) => (
+                <li key={href}>
+                  <a href={href} target="_blank" rel="noreferrer">
+                    <span>
+                      <strong>{title}</strong>
+                      <small>{who}</small>
+                    </span>
+                    <ExternalLink size={16} aria-hidden="true" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <p className="guide-note">{UI.dataNote}</p>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
 }

@@ -11,6 +11,7 @@ come un tabellone di stazione.
 * **Tabellone dei prossimi scioperi** con fasce orarie, città, mezzo e azienda; selettore **Per me / Tutti**.
 * **Fasce di garanzia** sulla scheda di ogni sciopero: gli orari in cui ATM, ATAC, GTT, ANM, Trenitalia, Trenord e i voli (ENAC) funzionano comunque, per giorni feriali e festivi, con il link agli elenchi ufficiali. I dati sono in `backend/guarantees.py`.
 * **Scioperi revocati**: restano sul tabellone con l'etichetta REVOCATO fino alla loro data; nel calendario abbonato diventano eventi annullati.
+* **Italiano e inglese**: selettore IT | EN nella barra in alto. Alla prima visita il sito usa la lingua del browser, poi ricorda la scelta (anche sull'account). I link condivisi portano la lingua (`?lang=en`) e il calendario abbonato ha i titoli in inglese. I testi che arrivano dal Ministero e dalle aziende restano in italiano, con una nota.
 * **Avvisi delle aziende**: la scheda mostra in ordine di ora gli avvisi pubblicati dalle aziende su quello sciopero (per esempio "metro A chiusa"); il giorno dello sciopero il tabellone segna "Avvisi di oggi".
 * **Per me**: scegli regioni/città e mezzi (pagina Preferenze). Senza scelta contano i mezzi per passeggeri: merci e autostrade restano esclusi.
 * **Calendario da abbonare** (Google Calendar, iPhone, Outlook) filtrato sulle tue preferenze: si aggiorna da solo, senza account.
@@ -68,6 +69,14 @@ risulta `PARTIAL` con un avviso: quasi sempre il sito ha cambiato formato.
   `POST /api/scioperi/trigger-spider`, `GET /api/segnalazioni`, `POST /api/segnalazioni/{id}/gestita`
 
 Documentazione interattiva: http://localhost:8000/docs
+
+---
+
+## Lingue
+
+I testi dell'interfaccia sono scritti con la traduzione accanto, `t('Tutti gli scioperi', 'All strikes')`
+(vedi `frontend/src/lib/i18n.jsx`). I contenuti lunghi della Guida sono in `frontend/src/components/guideContent.jsx`,
+uno per lingua. Lato server, `?lang=en` traduce le fasce di garanzia (`backend/guarantees.py`) e il calendario.
 
 ---
 

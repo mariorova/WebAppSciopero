@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { X, Plus, CalendarPlus, Copy, Check, LogOut, Trash2, User } from 'lucide-react';
-import { SECTORS, REGIONS } from '../lib/strikes';
+import { REGIONS, sectors } from '../lib/strikes';
+import { useLang } from '../lib/i18n';
 import { usePrefs, usePageTitle, isForMe, PASSENGER_SECTORS } from '../lib/prefs';
 import { calendarUrl } from '../services/api';
 
 const CITIES = ['Roma', 'Milano', 'Napoli', 'Torino', 'Firenze', 'Bologna', 'Venezia', 'Genova', 'Bari', 'Palermo', 'Catania', 'Cagliari', 'Verona', 'Padova', 'Trieste'];
 
 export default function AccountPage({ strikes, isLoggedIn, email, onLogin, onLogout, onDeleteAccount }) {
-  usePageTitle('Le tue preferenze');
+  const { t } = useLang();
+  usePageTitle(t('Le tue preferenze', 'Your preferences'));
   const { prefs, setPrefs } = usePrefs();
   const [place, setPlace] = useState('');
   const [copied, setCopied] = useState(false);
@@ -35,51 +37,59 @@ export default function AccountPage({ strikes, isLoggedIn, email, onLogin, onLog
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      window.prompt('Copia l’indirizzo del calendario', url);
+      window.prompt(t('Copia l’indirizzo del calendario', 'Copy the calendar address'), url);
     }
   };
 
   return (
     <div className="page page-account">
       <div className="page-intro">
-        <h1>Le tue preferenze</h1>
+        <h1>{t('Le tue preferenze', 'Your preferences')}</h1>
         <p>
-          Scegli dove viaggi e con quali mezzi: il tabellone potrà mostrare solo gli scioperi che ti riguardano e
-          potrai abbonarti al calendario. {isLoggedIn ? 'Le preferenze sono salvate sul tuo account.' : 'Le preferenze restano in questo browser.'}
+          {t(
+            'Scegli dove viaggi e con quali mezzi: il tabellone potrà mostrare solo gli scioperi che ti riguardano e potrai abbonarti al calendario.',
+            'Choose where you travel and how: the board can show only the strikes that affect you, and you can subscribe to a calendar.',
+          )}{' '}
+          {isLoggedIn
+            ? t('Preferenze e lingua sono salvate sul tuo account.', 'Your preferences and language are saved to your account.')
+            : t('Le preferenze restano in questo browser.', 'Your preferences stay in this browser.')}
         </p>
       </div>
 
       <section className="account-card" aria-labelledby="pref-places">
-        <h2 id="pref-places">Dove viaggi</h2>
-        <p className="account-help">Aggiungi regioni o città. Gli scioperi nazionali compaiono sempre.</p>
+        <h2 id="pref-places">{t('Dove viaggi', 'Where you travel')}</h2>
+        <p className="account-help">{t('Aggiungi regioni o città. Gli scioperi nazionali compaiono sempre.', 'Add regions or cities. Nationwide strikes always appear.')}</p>
         <ul className="pill-list">
           {prefs.luoghi.map((p) => (
             <li key={p} className="pill">
               {p}
-              <button type="button" onClick={() => removePlace(p)} aria-label={`Togli ${p}`}><X size={14} /></button>
+              <button type="button" onClick={() => removePlace(p)} aria-label={t(`Togli ${p}`, `Remove ${p}`)}><X size={14} /></button>
             </li>
           ))}
-          {prefs.luoghi.length === 0 && <li className="account-help">Nessun luogo: vedrai gli scioperi di tutta Italia.</li>}
+          {prefs.luoghi.length === 0 && <li className="account-help">{t('Nessun luogo: vedrai gli scioperi di tutta Italia.', 'No places yet: you will see strikes across all of Italy.')}</li>}
         </ul>
         <form className="add-place" onSubmit={(e) => { e.preventDefault(); addPlace(place); }}>
           <label className="field">
-            <span>Aggiungi una regione o una città</span>
+            <span>{t('Aggiungi una regione o una città', 'Add a region or a city')}</span>
             <input list="account-places" value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Lazio, Milano…" />
             <datalist id="account-places">
               {[...REGIONS, ...CITIES].map((p) => <option key={p} value={p} />)}
             </datalist>
           </label>
-          <button type="submit" className="btn"><Plus size={16} aria-hidden="true" /> Aggiungi</button>
+          <button type="submit" className="btn"><Plus size={16} aria-hidden="true" /> {t('Aggiungi', 'Add')}</button>
         </form>
       </section>
 
       <section className="account-card" aria-labelledby="pref-modes">
-        <h2 id="pref-modes">Con quali mezzi</h2>
+        <h2 id="pref-modes">{t('Con quali mezzi', 'Which transport')}</h2>
         <p className="account-help">
-          Se non ne scegli nessuno contano tutti i mezzi per passeggeri ({PASSENGER_SECTORS.length}): restano esclusi merci e autostrade.
+          {t(
+            `Se non ne scegli nessuno contano tutti i mezzi per passeggeri (${PASSENGER_SECTORS.length}): restano esclusi merci e autostrade.`,
+            `If you choose none, all passenger transport counts (${PASSENGER_SECTORS.length}): freight and motorways are left out.`,
+          )}
         </p>
         <div className="chips chips--plain">
-          {SECTORS.map((s) => (
+          {sectors().map((s) => (
             <button key={s.value} type="button" className={`chip ${prefs.mezzi.includes(s.value) ? 'chip--on' : ''}`}
               aria-pressed={prefs.mezzi.includes(s.value)} onClick={() => toggleMode(s.value)}>
               {s.label}
@@ -87,33 +97,38 @@ export default function AccountPage({ strikes, isLoggedIn, email, onLogin, onLog
           ))}
         </div>
         <p className="account-summary">
-          Con queste scelte ti riguardano <strong>{count}</strong> {count === 1 ? 'sciopero' : 'scioperi'} in programma.
+          {t('Con queste scelte ti riguardano', 'With these choices,')} <strong>{count}</strong>{' '}
+          {count === 1 ? t('sciopero in programma.', 'scheduled strike affects you.') : t('scioperi in programma.', 'scheduled strikes affect you.')}
         </p>
       </section>
 
       <section className="account-card" aria-labelledby="pref-calendar">
-        <h2 id="pref-calendar">Calendario degli scioperi</h2>
+        <h2 id="pref-calendar">{t('Calendario degli scioperi', 'Strike calendar')}</h2>
         <p className="account-help">
-          Abbonati una volta sola: gli scioperi che ti riguardano compaiono nel calendario del telefono e si aggiornano
-          da soli, anche quelli annunciati in seguito o revocati. Non serve un account.
+          {t(
+            'Abbonati una volta sola: gli scioperi che ti riguardano compaiono nel calendario del telefono e si aggiornano da soli, anche quelli annunciati in seguito o revocati. Non serve un account.',
+            'Subscribe once: the strikes that affect you appear in your phone’s calendar and update by themselves, including those announced later or called off. No account needed.',
+          )}
         </p>
         <div className="calendar-actions">
           <a className="btn btn--primary" href={google} target="_blank" rel="noreferrer">
             <CalendarPlus size={17} aria-hidden="true" /> Google Calendar
           </a>
           <a className="btn" href={webcal}>
-            <CalendarPlus size={17} aria-hidden="true" /> iPhone, Mac e Outlook
+            <CalendarPlus size={17} aria-hidden="true" /> {t('iPhone, Mac e Outlook', 'iPhone, Mac and Outlook')}
           </a>
           <button type="button" className="btn" onClick={copy}>
             {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-            {copied ? 'Indirizzo copiato' : 'Copia indirizzo'}
+            {copied ? t('Indirizzo copiato', 'Address copied') : t('Copia indirizzo', 'Copy address')}
           </button>
         </div>
         <code className="calendar-url">{url}</code>
         {isLocal && (
           <p className="nearby-warning">
-            Il sito gira sul tuo computer: Google Calendar e il telefono non possono raggiungere questo indirizzo. Funziona
-            il calendario del Mac; gli altri funzioneranno quando il sito sarà pubblicato online.
+            {t(
+              'Il sito gira sul tuo computer: Google Calendar e il telefono non possono raggiungere questo indirizzo. Funziona il calendario del Mac; gli altri funzioneranno quando il sito sarà pubblicato online.',
+              'The site is running on your computer: Google Calendar and your phone cannot reach this address. The Mac calendar works; the others will work once the site is online.',
+            )}
           </p>
         )}
       </section>
@@ -124,14 +139,14 @@ export default function AccountPage({ strikes, isLoggedIn, email, onLogin, onLog
           <>
             <p className="account-user"><User size={16} aria-hidden="true" /> {email}</p>
             <div className="calendar-actions">
-              <button type="button" className="btn" onClick={onLogout}><LogOut size={16} aria-hidden="true" /> Esci</button>
-              <button type="button" className="btn btn--danger" onClick={onDeleteAccount}><Trash2 size={16} aria-hidden="true" /> Elimina account</button>
+              <button type="button" className="btn" onClick={onLogout}><LogOut size={16} aria-hidden="true" /> {t('Esci', 'Sign out')}</button>
+              <button type="button" className="btn btn--danger" onClick={onDeleteAccount}><Trash2 size={16} aria-hidden="true" /> {t('Elimina account', 'Delete account')}</button>
             </div>
           </>
         ) : (
           <>
-            <p className="account-help">Con un account le preferenze valgono su tutti i tuoi dispositivi e puoi confermare gli avvisi non ancora ufficiali.</p>
-            <button type="button" className="btn btn--primary" onClick={onLogin}>Accedi o registrati</button>
+            <p className="account-help">{t('Con un account le preferenze valgono su tutti i tuoi dispositivi e puoi confermare gli avvisi non ancora ufficiali.', 'With an account your preferences follow you on every device, and you can confirm unofficial notices.')}</p>
+            <button type="button" className="btn btn--primary" onClick={onLogin}>{t('Accedi o registrati', 'Sign in or sign up')}</button>
           </>
         )}
       </section>

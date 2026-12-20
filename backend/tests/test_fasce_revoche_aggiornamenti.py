@@ -162,3 +162,19 @@ def test_in_diretta_solo_con_avvisi_del_giorno():
     assert _is_live(strike, morning, datetime(2027, 2, 1, 10))
     assert not _is_live(strike, days_before, datetime(2027, 2, 1, 10))
     assert not _is_live(strike, morning, datetime(2027, 2, 3))
+
+
+def test_fasce_in_inglese():
+    g = guarantees_for(item(), "en")
+    assert g["enti"][0]["ente"] == "ATM Milan"
+    assert g["enti"][0]["fasce"] == ["Start of service – 8:45", "15:00 – 18:00"]
+    domenica = datetime(2027, 1, 17)
+    festivo = guarantees_for(item(data_inizio_dt=domenica, data_fine_dt=domenica.replace(hour=23, minute=59)), "en")
+    assert "public holidays" in festivo["enti"][0]["nota"]
+
+
+def test_api_in_inglese(client, fake_sources):
+    asyncio.run(fake_sources.run_spider())
+    rows = client.get("/api/scioperi", params={"lang": "en"}).json()["results"]
+    with_g = [r for r in rows if r["fasce_garanzia"]]
+    assert with_g and all("Inizio servizio" not in str(r["fasce_garanzia"]) for r in with_g)

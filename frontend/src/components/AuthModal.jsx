@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Mail, Lock, User, AlertCircle } from 'lucide-react';
 import { registerUser, loginUser, saveToken, oauthLoginUrl } from '../services/api';
+import { tr } from '../lib/i18n';
 
 export default function AuthModal({
     isOpen,
@@ -49,7 +50,7 @@ export default function AuthModal({
             closeModal();
             setPassword('');
         } catch (err) {
-            setError(err.message || 'Errore di connessione al server.');
+            setError(err.message || tr('Errore di connessione al server.', 'Could not connect to the server.'));
         } finally {
             setLoading(false);
         }
@@ -65,10 +66,10 @@ export default function AuthModal({
         return (
             <div className="modal-overlay" onClick={closeModal}>
                 <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-                    <button className="modal-close" onClick={closeModal} aria-label="Chiudi">
+                    <button className="modal-close" onClick={closeModal} aria-label={tr('Chiudi', 'Close')}>
                         <X size={18} />
                     </button>
-                    <h2 className="auth-modal-title">Il tuo account</h2>
+                    <h2 className="auth-modal-title">{tr('Il tuo account', 'Your account')}</h2>
                     <p className="auth-modal-subtitle">{accountEmail}</p>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                         <button
@@ -76,7 +77,7 @@ export default function AuthModal({
                             className="auth-submit-btn"
                             onClick={() => { closeModal(); if (handleLogout) handleLogout(); }}
                         >
-                            Esci
+                            {tr('Esci', 'Sign out')}
                         </button>
                         <button
                             type="button"
@@ -84,7 +85,7 @@ export default function AuthModal({
                             style={{ color: '#ef4444' }}
                             onClick={() => { if (handleDeleteAccount) handleDeleteAccount(); }}
                         >
-                            Elimina account
+                            {tr('Elimina account', 'Delete account')}
                         </button>
                     </div>
                 </div>
@@ -95,17 +96,17 @@ export default function AuthModal({
     return (
         <div className="modal-overlay" onClick={closeModal}>
             <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-                <button className="modal-close" onClick={closeModal} aria-label="Chiudi">
+                <button className="modal-close" onClick={closeModal} aria-label={tr('Chiudi', 'Close')}>
                     <X size={18} />
                 </button>
 
                 <h2 className="auth-modal-title">
-                    {isRegistering ? 'Crea un account' : 'Bentornato'}
+                    {isRegistering ? tr('Crea un account', 'Create an account') : tr('Bentornato', 'Welcome back')}
                 </h2>
                 <p className="auth-modal-subtitle">
                     {isRegistering
-                        ? 'Registrati per salvare le tue tratte e ricevere avvisi'
-                        : 'Accedi per gestire le tue notifiche sugli scioperi'}
+                        ? tr('Con un account le tue preferenze valgono su tutti i dispositivi.', 'With an account your preferences follow you on every device.')
+                        : tr('Accedi per ritrovare le tue città, i tuoi mezzi e il tuo calendario.', 'Sign in to get back your cities, transport and calendar.')}
                 </p>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -132,7 +133,7 @@ export default function AuthModal({
                                 d="M12 24c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5L1.6 17c1.9 3.9 5.8 7 10.4 7z"
                             />
                         </svg>
-                        Accedi con Google
+                        {tr('Accedi con Google', 'Continue with Google')}
                     </button>
 
                     <button
@@ -143,11 +144,11 @@ export default function AuthModal({
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z" />
                         </svg>
-                        Accedi con Facebook
+                        {tr('Accedi con Facebook', 'Continue with Facebook')}
                     </button>
                 </div>
 
-                <div className="auth-divider">oppure con email</div>
+                <div className="auth-divider">{tr('oppure con email', 'or with email')}</div>
 
                 {error && (
                     <div
@@ -175,7 +176,7 @@ export default function AuthModal({
                             <User size={17} className="auth-input-icon" />
                             <input
                                 type="text"
-                                placeholder="Nome completo"
+                                placeholder={tr('Nome completo', 'Full name')}
                                 className="auth-input"
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
@@ -188,7 +189,7 @@ export default function AuthModal({
                         <Mail size={17} className="auth-input-icon" />
                         <input
                             type="email"
-                            placeholder="nome@email.it"
+                            placeholder={tr('nome@email.it', 'name@email.com')}
                             className="auth-input"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
@@ -209,7 +210,7 @@ export default function AuthModal({
                     </div>
 
                     <button type="submit" className="auth-submit-btn" disabled={loading}>
-                        {loading ? 'Attendere...' : isRegistering ? 'Registrati' : 'Accedi'}
+                        {loading ? tr('Attendere…', 'Please wait…') : isRegistering ? tr('Registrati', 'Sign up') : tr('Accedi', 'Sign in')}
                     </button>
                 </form>
 
@@ -221,7 +222,7 @@ export default function AuthModal({
                         setError('');
                     }}
                 >
-                    {isRegistering ? 'Hai già un account? Accedi' : 'Non hai un account? Registrati'}
+                    {isRegistering ? tr('Hai già un account? Accedi', 'Already have an account? Sign in') : tr('Non hai un account? Registrati', 'No account yet? Sign up')}
                 </button>
             </div>
         </div>

@@ -1,31 +1,48 @@
 // Funzioni di supporto per date, luoghi e stati degli scioperi.
+import { getLang, locale, tr } from './i18n';
 
-const MESI = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
-const GIORNI = ['DOM', 'LUN', 'MAR', 'MER', 'GIO', 'VEN', 'SAB'];
-const GIORNI_LUNGHI = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
-const MESI_LUNGHI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const MONTHS = {
+  it: ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'],
+  en: ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'],
+};
+const DAYS = {
+  it: ['DOM', 'LUN', 'MAR', 'MER', 'GIO', 'VEN', 'SAB'],
+  en: ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
+};
 
-// Settori come arrivano dall'API -> etichetta breve per il tabellone
-export const SECTORS = [
-  { value: 'TPL', label: 'Bus, tram e metro', board: 'TPL' },
-  { value: 'Ferroviario', label: 'Treni', board: 'TRENI' },
-  { value: 'Aereo', label: 'Aerei', board: 'AEREI' },
-  { value: 'Marittimo', label: 'Traghetti', board: 'NAVI' },
-  { value: 'Sciopero Generale', label: 'Sciopero generale', board: 'GENERALE' },
-  { value: 'Plurisettoriale', label: 'Più settori', board: 'MULTI' },
-  { value: 'Taxi / NCC', label: 'Taxi e NCC', board: 'TAXI' },
-  { value: 'Strade', label: 'Strade', board: 'STRADE' },
-  { value: 'Merci', label: 'Merci', board: 'MERCI' },
+// Settori come arrivano dall'API (in italiano) -> etichette nelle due lingue
+const SECTOR_LIST = [
+  { value: 'TPL', it: ['Bus, tram e metro', 'TPL'], en: ['Bus, tram and metro', 'CITY'] },
+  { value: 'Ferroviario', it: ['Treni', 'TRENI'], en: ['Trains', 'TRAINS'] },
+  { value: 'Aereo', it: ['Aerei', 'AEREI'], en: ['Flights', 'FLIGHTS'] },
+  { value: 'Marittimo', it: ['Traghetti', 'NAVI'], en: ['Ferries', 'FERRIES'] },
+  { value: 'Sciopero Generale', it: ['Sciopero generale', 'GENERALE'], en: ['General strike', 'GENERAL'] },
+  { value: 'Plurisettoriale', it: ['Più settori', 'MULTI'], en: ['Several sectors', 'MULTI'] },
+  { value: 'Taxi / NCC', it: ['Taxi e NCC', 'TAXI'], en: ['Taxis and private hire', 'TAXI'] },
+  { value: 'Strade', it: ['Strade', 'STRADE'], en: ['Roads', 'ROADS'] },
+  { value: 'Merci', it: ['Merci', 'MERCI'], en: ['Freight', 'FREIGHT'] },
 ];
 
+/** Settori con le etichette nella lingua attuale: [{ value, label, board }] */
+export function sectors() {
+  const lang = getLang();
+  return SECTOR_LIST.map((s) => ({ value: s.value, label: s[lang][0], board: s[lang][1] }));
+}
+// Compatibilità: SECTORS resta disponibile per chi usa solo i valori
+export const SECTORS = SECTOR_LIST.map((s) => ({ value: s.value, label: s.it[0], board: s.it[1] }));
+
+function findSector(sector) {
+  return SECTOR_LIST.find((s) => s.value.toLowerCase() === (sector || '').toLowerCase());
+}
+
 export function sectorBoardLabel(sector) {
-  const found = SECTORS.find((s) => s.value.toLowerCase() === (sector || '').toLowerCase());
-  return found ? found.board : (sector || 'TRASPORTI').toUpperCase().slice(0, 8);
+  const found = findSector(sector);
+  return found ? found[getLang()][1] : (sector || tr('TRASPORTI', 'TRANSPORT')).toUpperCase().slice(0, 8);
 }
 
 export function sectorLabel(sector) {
-  const found = SECTORS.find((s) => s.value.toLowerCase() === (sector || '').toLowerCase());
-  return found ? found.label : sector;
+  const found = findSector(sector);
+  return found ? found[getLang()][0] : sector;
 }
 
 // Città principali -> regione, per le fonti che non indicano la regione
@@ -55,8 +72,17 @@ export function isNational(strike) {
   return !regionOf(strike);
 }
 
+/** Luogo come sul tabellone. I nomi delle città restano in italiano, come sui cartelli delle stazioni. */
 export function placeLabel(strike) {
-  return (strike.citta || 'Nazionale').toUpperCase();
+  const place = strike.citta || 'Nazionale';
+  if (place === 'Nazionale') return tr('NAZIONALE', 'NATIONWIDE');
+  return place.toUpperCase();
+}
+
+/** Luogo per le frasi: "Roma", oppure "tutta Italia" / "all of Italy" */
+export function placeName(place) {
+  if (!place || place === 'Nazionale') return tr('Nazionale', 'Nationwide');
+  return place;
 }
 
 // ----- Date e orari -----
@@ -75,16 +101,21 @@ export function daysFromToday(date, now = new Date()) {
 
 export function boardDate(iso) {
   const d = new Date(iso);
-  return `${pad(d.getDate())} ${MESI[d.getMonth()]}`;
+  return `${pad(d.getDate())} ${MONTHS[getLang()][d.getMonth()]}`;
 }
 
 export function boardWeekday(iso) {
-  return GIORNI[new Date(iso).getDay()];
+  return DAYS[getLang()][new Date(iso).getDay()];
 }
 
+/** "lunedì 1 febbraio 2027" / "Monday 1 February 2027" */
 export function longDate(iso) {
-  const d = new Date(iso);
-  return `${GIORNI_LUNGHI[d.getDay()]} ${d.getDate()} ${MESI_LUNGHI[d.getMonth()]} ${d.getFullYear()}`;
+  return new Date(iso).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+/** Data senza anno: "lunedì 1 febbraio" / "Monday 1 February" */
+export function dayDate(iso) {
+  return new Date(iso).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
 export function clock(d) {
@@ -98,7 +129,7 @@ export function timeWindow(strike) {
   const multiDay = startOfDay(s).getTime() !== startOfDay(e).getTime();
   if (!strike.orario_definito) {
     if (multiDay) return `${s.getDate()}/${s.getMonth() + 1}–${e.getDate()}/${e.getMonth() + 1}`;
-    return 'Tutto il giorno';
+    return tr('Tutto il giorno', 'All day');
   }
   if (multiDay) return `${clock(s)} ${s.getDate()}/${s.getMonth() + 1} – ${clock(e)} ${e.getDate()}/${e.getMonth() + 1}`;
   return `${clock(s)}–${clock(e)}`;
@@ -106,13 +137,13 @@ export function timeWindow(strike) {
 
 /** Stato da mostrare nella colonna "Stato" del tabellone. */
 export function boardStatus(strike, now = new Date()) {
-  if (strike.revocato) return { text: 'REVOCATO', tone: 'revoked' };
-  if (strike.stato === 'in_corso') return { text: 'IN CORSO', tone: 'live' };
+  if (strike.revocato) return { text: tr('REVOCATO', 'CANCELLED'), tone: 'revoked' };
+  if (strike.stato === 'in_corso') return { text: tr('IN CORSO', 'ON STRIKE NOW'), tone: 'live' };
   const days = daysFromToday(strike.data_inizio, now);
-  if (days <= 0) return { text: 'OGGI', tone: 'soon' };
-  if (days === 1) return { text: 'DOMANI', tone: 'soon' };
-  if (days < 7) return { text: `TRA ${days} GIORNI`, tone: 'week' };
-  return { text: 'IN PROGRAMMA', tone: 'later' };
+  if (days <= 0) return { text: tr('OGGI', 'TODAY'), tone: 'soon' };
+  if (days === 1) return { text: tr('DOMANI', 'TOMORROW'), tone: 'soon' };
+  if (days < 7) return { text: tr(`TRA ${days} GIORNI`, `IN ${days} DAYS`), tone: 'week' };
+  return { text: tr('IN PROGRAMMA', 'SCHEDULED'), tone: 'later' };
 }
 
 /**
@@ -135,8 +166,8 @@ export function icsFor(strike) {
     return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
   };
   const esc = (t) => String(t || '').replace(/[\\,;]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
-  const title = `Sciopero ${sectorLabel(strike.settore)} – ${strike.citta}`;
-  const body = [strike.azienda, strike.modalita, strike.sindacati && `Sindacati: ${strike.sindacati}`, `Fonte: ${strike.fonte_nome}`]
+  const title = tr(`Sciopero ${sectorLabel(strike.settore)} – ${placeName(strike.citta)}`, `Strike: ${sectorLabel(strike.settore)} – ${placeName(strike.citta)}`);
+  const body = [strike.azienda, strike.modalita, strike.sindacati && `${tr('Sindacati', 'Unions')}: ${strike.sindacati}`, `${tr('Fonte', 'Source')}: ${strike.fonte_nome}`]
     .filter(Boolean).join('\n');
   return [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ScioperiFacili//IT', 'BEGIN:VEVENT',
@@ -169,8 +200,9 @@ export function publishedLabel(iso, now = new Date()) {
   const d = new Date(iso);
   const hasTime = d.getHours() !== 0 || d.getMinutes() !== 0;
   const days = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
-  const at = hasTime ? ` alle ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : '';
-  if (days === 0) return `oggi${at}`;
-  if (days === 1) return `ieri${at}`;
-  return `${d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}${at}`;
+  const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const at = hasTime ? tr(` alle ${hm}`, ` at ${hm}`) : '';
+  if (days === 0) return `${tr('oggi', 'today')}${at}`;
+  if (days === 1) return `${tr('ieri', 'yesterday')}${at}`;
+  return `${d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' })}${at}`;
 }
