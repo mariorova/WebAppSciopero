@@ -197,16 +197,33 @@ def delete_me(current_user: User = Depends(get_current_user), db: Session = Depe
 
 
 # --- PREFERENZE ("Per me" e calendario) ---
+class TripPlace(BaseModel):
+    nome: str = Field(..., min_length=1, max_length=120)
+    lat: float = Field(..., ge=35, le=48)
+    lon: float = Field(..., ge=6, le=19)
+
+
+class Trip(BaseModel):
+    nome: str = Field(..., min_length=1, max_length=40)
+    da: TripPlace
+    a: TripPlace
+    ora: str = Field("08:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    # quale delle soluzioni proposte l'utente prende di solito (mezzi e linee), per riconoscerla
+    percorso: Optional[str] = Field(None, max_length=200)
+
+
 class Preferences(BaseModel):
     luoghi: list[str] = Field(default_factory=list, max_length=30)
     mezzi: list[str] = Field(default_factory=list, max_length=20)
     lingua: Optional[Literal["it", "en"]] = None
+    # None = non cambiare i tragitti salvati (le versioni precedenti del sito non li mandano)
+    tragitti: Optional[list[Trip]] = Field(default=None, max_length=5)
 
 
 @router.get("/me/preferenze", response_model=Preferences)
 def read_preferences(current_user: User = Depends(get_current_user)):
     return Preferences(luoghi=current_user.preferred_places or [], mezzi=current_user.preferred_modes or [],
-                       lingua=current_user.language)
+                       lingua=current_user.language, tragitti=current_user.saved_trips or [])
 
 
 @router.put("/me/preferenze", response_model=Preferences)
@@ -215,6 +232,8 @@ def save_preferences(prefs: Preferences, current_user: User = Depends(get_curren
     current_user.preferred_modes = [m.strip()[:40] for m in prefs.mezzi if m.strip()]
     if prefs.lingua:
         current_user.language = prefs.lingua
+    if prefs.tragitti is not None:
+        current_user.saved_trips = [t.model_dump() for t in prefs.tragitti]
     db.commit()
     return Preferences(luoghi=current_user.preferred_places, mezzi=current_user.preferred_modes,
-                       lingua=current_user.language)
+                       lingua=current_user.language, tragitti=current_user.saved_trips or [])

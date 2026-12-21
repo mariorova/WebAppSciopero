@@ -6,7 +6,7 @@ import { regionOf, isNational } from './strikes';
 import { tr, useLang } from './i18n';
 
 const STORAGE_KEY = 'scioperifacili_prefs';
-const EMPTY = { luoghi: [], mezzi: [] };
+const EMPTY = { luoghi: [], mezzi: [], tragitti: [] };
 
 // Senza una scelta esplicita contano i mezzi per passeggeri (niente merci e autostrade)
 export const PASSENGER_SECTORS = ['TPL', 'Ferroviario', 'Aereo', 'Marittimo', 'Sciopero Generale', 'Plurisettoriale', 'Taxi / NCC'];
@@ -15,7 +15,8 @@ const BROAD = ['Sciopero Generale', 'Plurisettoriale'];
 function load() {
   try {
     const v = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return v && Array.isArray(v.luoghi) && Array.isArray(v.mezzi) ? v : EMPTY;
+    if (!v || !Array.isArray(v.luoghi) || !Array.isArray(v.mezzi)) return EMPTY;
+    return { ...v, tragitti: Array.isArray(v.tragitti) ? v.tragitti : [] };
   } catch {
     return EMPTY;
   }
@@ -53,8 +54,17 @@ export function PrefsProvider({ isLoggedIn, children }) {
     if (!isLoggedIn || !getToken()) return;
     getPreferences()
       .then((server) => {
-        if (server.luoghi.length || server.mezzi.length) setPrefs({ luoghi: server.luoghi, mezzi: server.mezzi });
-        else if (prefs.luoghi.length || prefs.mezzi.length) savePreferences({ ...prefs, lingua: lang }).catch(() => {});
+        const serverTrips = server.tragitti || [];
+        const hasServer = server.luoghi.length || server.mezzi.length || serverTrips.length;
+        // l'account vince; i tragitti del browser si aggiungono se l'account non ne ha
+        if (hasServer) {
+          setPrefs({ luoghi: server.luoghi, mezzi: server.mezzi, tragitti: serverTrips.length ? serverTrips : prefs.tragitti });
+          if (!serverTrips.length && prefs.tragitti.length) {
+            savePreferences({ luoghi: server.luoghi, mezzi: server.mezzi, tragitti: prefs.tragitti, lingua: lang }).catch(() => {});
+          }
+        } else if (prefs.luoghi.length || prefs.mezzi.length || prefs.tragitti.length) {
+          savePreferences({ ...prefs, lingua: lang }).catch(() => {});
+        }
         // la lingua scelta sull'account vale su tutti i dispositivi
         if (server.lingua) setLang(server.lingua);
         else savePreferences({ ...prefs, lingua: lang }).catch(() => {});

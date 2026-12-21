@@ -14,7 +14,7 @@ from security import SECRET_KEY
 from models import user, strike, source, spider_log, report  # noqa: F401 (registrano le tabelle)
 
 # Importa i router del progetto
-from routers import auth, sources, strikes, logs, nearby, reports, calendar
+from routers import auth, sources, strikes, logs, nearby, reports, calendar, journey
 # Importa lo scheduler dello spider
 from scraper.scheduler import start_scheduler, stop_scheduler
 # Importa il rate limiter
@@ -100,6 +100,7 @@ app.include_router(logs.router, prefix="", tags=["Monitoraggio Log"])
 app.include_router(nearby.router, prefix="/api/fermate", tags=["Fermate vicine"])
 app.include_router(reports.router, prefix="/api/segnalazioni", tags=["Segnalazioni"])
 app.include_router(calendar.router, prefix="/api", tags=["Calendario"])
+app.include_router(journey.router, prefix="/api/tragitto", tags=["Il mio tragitto"])
 
 @app.get("/")
 def read_root():

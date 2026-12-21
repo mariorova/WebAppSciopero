@@ -13,6 +13,10 @@ const SERVER_MESSAGES = {
     'Troppe richieste effettuate da questo indirizzo IP. Riprova tra qualche minuto.': 'Too many attempts from this connection. Try again in a few minutes.',
     'Sciopero non trovato': 'Strike not found',
     'Fonte non trovata': 'Source not found',
+    'Il calcolo del percorso non è disponibile in questo momento': 'Journey planning is not available right now',
+    'Ricerca dei luoghi non disponibile': 'Place search is not available',
+    'Partenza e arrivo coincidono': 'Start and destination are the same',
+    'Il tragitto deve essere in Italia': 'The journey must be in Italy',
 };
 function serverMessage(detail) {
     if (!detail || typeof detail !== 'string') return detail;
@@ -203,5 +207,28 @@ export function calendarUrl({ luoghi = [], mezzi = [] } = {}) {
 export async function getSourcesStatus() {
     const response = await fetch(`${API_URL}/api/logs/stato`);
     if (!response.ok) throw new Error(tr('Stato delle fonti non disponibile', 'Source status unavailable'));
+    return response.json();
+}
+
+
+// --- Il mio tragitto ---
+export async function searchPlaces(q, { signal } = {}) {
+    const params = new URLSearchParams({ q, lang: getLang() });
+    const response = await fetch(`${API_URL}/api/tragitto/luoghi?${params}`, { signal });
+    if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(serverMessage(data.detail) || httpError(response.status));
+    }
+    return (await response.json()).risultati;
+}
+
+export async function checkJourney({ da, a, ora, mezzi }) {
+    const params = new URLSearchParams({ da: `${da.lat},${da.lon}`, a: `${a.lat},${a.lon}`, ora, lang: getLang() });
+    if (mezzi) params.set('mezzi', mezzi);
+    const response = await fetch(`${API_URL}/api/tragitto?${params}`);
+    if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(serverMessage(data.detail) || httpError(response.status));
+    }
     return response.json();
 }

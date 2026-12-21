@@ -11,6 +11,7 @@ come un tabellone di stazione.
 * **Tabellone dei prossimi scioperi** con fasce orarie, città, mezzo e azienda; selettore **Per me / Tutti**.
 * **Fasce di garanzia** sulla scheda di ogni sciopero: gli orari in cui ATM, ATAC, GTT, ANM, Trenitalia, Trenord e i voli (ENAC) funzionano comunque, per giorni feriali e festivi, con il link agli elenchi ufficiali. I dati sono in `backend/guarantees.py`.
 * **Scioperi revocati**: restano sul tabellone con l'etichetta REVOCATO fino alla loro data; nel calendario abbonato diventano eventi annullati.
+* **Scioperi sul mio tragitto** (non è un navigatore): l'utente indica lo spostamento che fa di solito e a che ora; il sito ricava i mezzi usati con Transitous (o, se mancano gli orari, dalle fermate di partenza e arrivo), riconosce le aziende di ogni tratta e lo confronta con gli scioperi dei prossimi 60 giorni (stesso mezzo, stessa azienda o zona, orario del viaggio). Per ogni sciopero mostra le fasce garantite e un'alternativa senza il mezzo coinvolto. Le fermate vicine diventano suggerimenti di partenza ("Parti da qui"); i tragitti si salvano nel browser e sull'account.
 * **Italiano e inglese**: selettore IT | EN nella barra in alto. Alla prima visita il sito usa la lingua del browser, poi ricorda la scelta (anche sull'account). I link condivisi portano la lingua (`?lang=en`) e il calendario abbonato ha i titoli in inglese. I testi che arrivano dal Ministero e dalle aziende restano in italiano, con una nota.
 * **Avvisi delle aziende**: la scheda mostra in ordine di ora gli avvisi pubblicati dalle aziende su quello sciopero (per esempio "metro A chiusa"); il giorno dello sciopero il tabellone segna "Avvisi di oggi".
 * **Per me**: scegli regioni/città e mezzi (pagina Preferenze). Senza scelta contano i mezzi per passeggeri: merci e autostrade restano esclusi.
@@ -56,6 +57,7 @@ risulta `PARTIAL` con un avviso: quasi sempre il sito ha cambiato formato.
 
 ## API principali
 
+* `GET /api/tragitto?da=lat,lon&a=lat,lon&ora=HH:MM` – percorso abituale e scioperi che lo toccano; `GET /api/tragitto/luoghi?q=` – ricerca di fermate e indirizzi
 * `GET /api/scioperi` – scioperi in programma (filtri: `citta`, `settore`, `solo_ufficiali`, `includi_revocati`…).
   Ogni sciopero ha anche `revocato`, `fasce_garanzia`, `aggiornamenti` e `in_diretta`.
 * `GET /api/scioperi/{id}` – dettaglio di uno sciopero

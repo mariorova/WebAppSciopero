@@ -17,3 +17,4 @@ class User(Base):
     preferred_places = Column(JSON, nullable=True)   # es. ["Lazio", "Roma"]
     preferred_modes = Column(JSON, nullable=True)    # es. ["TPL", "Ferroviario"]
     language = Column(String(5), nullable=True)      # "it" o "en": lingua del sito scelta dall'utente
+    saved_trips = Column(JSON, nullable=True)        # tragitti abituali: [{nome, da, a, ora}]

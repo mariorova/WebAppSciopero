@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { TrainFront, TrainFrontTunnel, TramFront, Bus, Ship, CableCar, Plane, Navigation, LocateFixed, RefreshCw } from 'lucide-react';
+import { TrainFront, TrainFrontTunnel, TramFront, Bus, Ship, CableCar, Plane, Navigation, LocateFixed, RefreshCw, Route } from 'lucide-react';
 import { FlapText } from './Board';
 import { getNearbyStops } from '../services/api';
 import { regionOf, isNational } from '../lib/strikes';
@@ -49,7 +49,7 @@ function localStrikes(strikes, luogo) {
   });
 }
 
-export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
+export default function NearbyPanel({ strikes, onPosition, onOpenRegion, onStops, onPickStop, locateRef }) {
   const { t } = useLang();
   const [status, setStatus] = useState('idle'); // idle | locating | loading | ready | denied | error
   const [data, setData] = useState(null);
@@ -69,6 +69,7 @@ export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
           const result = await getNearbyStops(coords.latitude, coords.longitude);
           setData(result);
           setStatus('ready');
+          onStops?.(result.gruppi);
           onPosition?.({ lat: coords.latitude, lon: coords.longitude, luogo: result.luogo });
         } catch (err) {
           setError(err.message);
@@ -85,7 +86,12 @@ export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
       },
       { enableHighAccuracy: false, timeout: 15000, maximumAge: 5 * 60 * 1000 },
     );
-  }, [onPosition]);
+  }, [onPosition, onStops]);
+
+  // il tragitto può chiedere la posizione ("Usa la mia posizione" nel campo Da)
+  useEffect(() => {
+    if (locateRef) locateRef.current = locate;
+  }, [locate, locateRef]);
 
   // Se l'utente ha già dato il permesso in passato, cerchiamo subito senza chiedere di nuovo
   useEffect(() => {
@@ -183,6 +189,17 @@ export default function NearbyPanel({ strikes, onPosition, onOpenRegion }) {
                         <li key={`${s.name}-${s.lat}`}>
                           <span className="stop-name">{s.name}</span>
                           <span className="stop-distance">{km(s.distance_km)}</span>
+                          {onPickStop && (
+                            <button
+                              type="button"
+                              className="stop-nav stop-pick"
+                              onClick={() => onPickStop({ ...s, nonce: Date.now() })}
+                              aria-label={t(`Parti da ${s.name}: usala come partenza del tragitto`, `Start from ${s.name}: use it as your journey start`)}
+                              title={t('Parti da qui', 'Start from here')}
+                            >
+                              <Route size={15} aria-hidden="true" />
+                            </button>
+                          )}
                           <a
                             className="stop-nav"
                             href={mapsLink(s)}

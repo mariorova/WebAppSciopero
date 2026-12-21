@@ -118,9 +118,9 @@ def test_preferenze_account(client):
     client.post("/api/auth/register", json={"username": "luca", "email": "luca@example.com", "password": "Prova1234"})
     tok = client.post("/api/auth/login", json={"email": "luca@example.com", "password": "Prova1234"}).json()["access_token"]
     h = {"Authorization": f"Bearer {tok}"}
-    assert client.get("/api/auth/me/preferenze", headers=h).json() == {"luoghi": [], "mezzi": [], "lingua": None}
+    assert client.get("/api/auth/me/preferenze", headers=h).json() == {"luoghi": [], "mezzi": [], "lingua": None, "tragitti": []}
     saved = client.put("/api/auth/me/preferenze", headers=h, json={"luoghi": ["Lazio"], "mezzi": ["TPL", "Ferroviario"]}).json()
-    assert saved == {"luoghi": ["Lazio"], "mezzi": ["TPL", "Ferroviario"], "lingua": None}
+    assert saved == {"luoghi": ["Lazio"], "mezzi": ["TPL", "Ferroviario"], "lingua": None, "tragitti": []}
     # la lingua si salva e resta anche se un salvataggio successivo non la indica
     client.put("/api/auth/me/preferenze", headers=h, json={"luoghi": ["Lazio"], "mezzi": [], "lingua": "en"})
     assert client.get("/api/auth/me/preferenze", headers=h).json()["lingua"] == "en"

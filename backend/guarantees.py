@@ -306,6 +306,7 @@ def guarantees_for(item: dict, lang: str = "it") -> dict | None:
             continue
         extra_names = en.get("extra", {})
         enti.append({
+            "chiave": rule.key,
             "ente": en.get("ente", rule.ente),
             "mezzi": en.get("mezzi", rule.mezzi),
             "fasce": [_label(w, lang) for w in windows or ()],

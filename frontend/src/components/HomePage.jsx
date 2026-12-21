@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, TriangleAlert, CircleCheck } from 'lucide-react';
 import Board, { FlapText } from './Board';
 import ItalyMap from './ItalyMap';
 import UpcomingStrip from './UpcomingStrip';
 import NearbyPanel from './NearbyPanel';
+import JourneyPanel from './JourneyPanel';
 import WeatherSection from './WeatherSection';
 import ErrorBoundary from './ErrorBoundary';
 import { activeOnly, christmasTruce, daysFromToday, dayDate, longDate, placeName, regionOf, isNational } from '../lib/strikes';
@@ -155,6 +156,10 @@ export default function HomePage({ strikes, loading, error, onOpen, goTo }) {
   const active = useMemo(() => activeOnly(strikes), [strikes]);
   const shownActive = useMemo(() => activeOnly(shown), [shown]);
   const handlePosition = useCallback((p) => setPosition(p), []);
+  // fermate vicine: diventano suggerimenti di partenza per "Il mio tragitto"
+  const [nearbyStops, setNearbyStops] = useState(null);
+  const [pickedOrigin, setPickedOrigin] = useState(null);
+  const locateRef = useRef(null);
 
   return (
     <div className="page page-home">
@@ -199,9 +204,26 @@ export default function HomePage({ strikes, loading, error, onOpen, goTo }) {
           />
         </div>
 
-        <aside className="home-left" aria-label={t('Fermate vicine', 'Stops near you')}>
+        <aside className="home-left" aria-label={t('Scioperi sul mio tragitto e fermate vicine', 'Strikes on my commute and stops near you')}>
+          <ErrorBoundary name="tragitto">
+            <JourneyPanel
+              strikes={strikes}
+              onOpen={onOpen}
+              nearbyStops={nearbyStops}
+              position={position}
+              pickedOrigin={pickedOrigin}
+              onRequestLocation={() => locateRef.current?.()}
+            />
+          </ErrorBoundary>
           <ErrorBoundary name="fermate vicine">
-            <NearbyPanel strikes={active} onPosition={handlePosition} onOpenRegion={(r) => goTo('mappa', { region: r })} />
+            <NearbyPanel
+              strikes={active}
+              onPosition={handlePosition}
+              onOpenRegion={(r) => goTo('mappa', { region: r })}
+              onStops={setNearbyStops}
+              onPickStop={setPickedOrigin}
+              locateRef={locateRef}
+            />
           </ErrorBoundary>
         </aside>
 
